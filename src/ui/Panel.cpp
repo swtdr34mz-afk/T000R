@@ -1321,7 +1321,6 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         text(g, "STEP SEQUENCER", X(1100) + 110.0f, Y(1010), 9.5f, ICE_SOFT, true, 160.0f);
         /* the maker */
         text(g, "SWTDR34MZ", X(1500), Y(1042), 11.5f, ICE, true, 120.0f);
-        text(g, "IN THE SPIRIT OF THE ROLAND TR-1000  -  NOT AFFILIATED", X(880), Y(1042), 8.5f, ICE_SOFT, true, 420.0f);
     }
     {
         /* the print's wear: thinner where fingers rub, never gone */
