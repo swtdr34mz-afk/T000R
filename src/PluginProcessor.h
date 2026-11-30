@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (T000R!) */
+/* T000R! as a plugin (VST3, AU on the Mac, LV2 on Linux) and a standalone app: the engine (dsp/Engine.h), its
+ * parameters for the host (automation, saved with the project), and - saved with the project too - the pattern (its
+ * eight variations, the chain), the morph target. MIDI in: the General MIDI drum notes play the ten channels (36 BD,
+ * 38 SD, 41 LT, 45 HT, 37 RS, 39 HC, 42 CH, 46 OH, 49 CC, 51 RC); CC 74 sweeps the analog filter around its knob.
+ * The sequencer runs on the host's transport; with the host stopped (and in the standalone app) on its own clock,
+ * started and stopped with KICK OFF / TIME OUT. Every channel can also have its own output (the extra outputs: on in
+ * the host, the channel leaves the mix). */
+#pragma once
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <atomic>
+#include "Engine.h"
+
+class ToorProcessor : public juce::AudioProcessor
+{
+public:
+    ToorProcessor();
+    ~ToorProcessor() override = default;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout &layouts) const override;
+    void processBlock(juce::AudioBuffer<float> &, juce::MidiBuffer &) override;
+
+    juce::AudioProcessorEditor *createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "T000R!"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 4.0; }
+
+    /* the presets (the DAW's programs): the factory ones, then the user's own (Documents/T000R/Presets). A preset is
+     * the kit and its pattern. */
+    int getNumPrograms() override;
+    int getCurrentProgram() override { return currentPreset.load(); }
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
+    void changeProgramName(int, const juce::String &) override {}
+    static juce::File presetFolder();
+    void loadUserPresets();
+    int savePreset(const juce::String &name);
+    bool presetEdited();
+    int numFactory() const;
+    juce::String userPresetName(int i) const { return i >= 0 && i < (int)userPresets.size() ? userPresets[(size_t)i].name : juce::String(); }
+    int numUser() const { return (int)userPresets.size(); }
+
+    void getStateInformation(juce::MemoryBlock &destData) override;
+    void setStateInformation(const void *data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    juce::RangedAudioParameter *param(int p) const { return p >= 0 && p < (int)params.size() ? params[(size_t)p] : nullptr; }
+    float value(int p) const { return param(p) != nullptr ? param(p)->getValue() : 0.0f; }
+    void setValue(int p, float v);
+
+    /* the pattern: the panel's copy; changes reach the engine at the next block */
+    tr::Pattern pattern() const;
+    void setPattern(const tr::Pattern &p);
+    std::atomic<int> curVar{0};
+    void hit(int track, float vel);              /* a step key in INST PLAY */
+    std::atomic<bool> instRec{false};            /* INST REC: hits while it plays go into the pattern */
+    std::atomic<bool> fillOnce{false};           /* FILL IN */
+    void storeMorph();                           /* MORPH EDIT: the knobs now, as the target */
+    bool morphStored() const { return morphSet.load(); }
+    void clearMorph();
+
+    void setInternalPlay(bool on) { internalPlay.store(on); }
+    bool internalPlaying() const { return internalPlay.load(); }
+    bool playing() const { return hostPlaying.load() || internalPlay.load(); }
+    std::atomic<bool> hostPlaying{false};
+
+    /* the panel's state (kept while it is closed) */
+    std::atomic<float> uiScale{0.7f};
+    std::atomic<bool> uiScaleSet{false};
+    std::atomic<int> selTrack{0};                /* the channel the step keys and C1..C6 work on */
+    std::atomic<bool> studio{false};             /* the STUDIO view */
+    /* what the panel shows */
+    std::atomic<int> stepNow{-1}, varNow{0}, barNow{0}, score{0};
+    std::atomic<juce::uint32> goalAt{0};
+    std::atomic<bool> inFill{false};
+    std::atomic<juce::uint32> flashUntil[tr::NTR];
+    std::atomic<float> level[tr::NTR];
+    std::atomic<float> masterLevel{0.0f};
+    std::atomic<float> bpmNow{120.0f};
+
+private:
+    std::unique_ptr<tr::Engine> engine;
+    std::vector<juce::RangedAudioParameter *> params;
+    std::atomic<int> currentPreset{0};
+    std::vector<float> presetLoaded;
+    tr::Pattern presetPattern;
+    std::atomic<bool> internalPlay{false};
+    double internalPpq = 0.0;
+    bool engineWasInternal = false;
+    double ppqNow = 0.0;
+
+    struct UserPreset {
+        juce::String name;
+        std::vector<float> v;
+        tr::Pattern pat;
+    };
+    std::vector<UserPreset> userPresets;
+
+    mutable juce::SpinLock lock;      /* the pattern, the morph target: the panel and the audio thread */
+    tr::Pattern patUi;
+    std::atomic<int> patVersion{1};
+    int patVersionEngine = 0;
+    std::vector<float> morphUi;
+    std::atomic<bool> morphSet{false};
+    std::atomic<int> morphVersion{1};
+    int morphVersionEngine = 0;
+    float ccFilter = 0.0f;
+
+    struct PadHit {
+        int track;
+        float vel;
+    };
+    juce::AbstractFifo hitFifo{64};
+    std::array<PadHit, 64> hits;
+
+    void handleMidi(const juce::MidiMessage &m, bool isPlaying);
+    void recordHit(int track);
+    void applyPreset(const std::vector<float> &v, const tr::Pattern &p);
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    static BusesProperties buses();
+    std::vector<float> valuesOf(int index) const;
+    tr::Pattern patternOf(int index) const;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToorProcessor)
+};

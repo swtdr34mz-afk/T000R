@@ -1,0 +1,520 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (T000R!) */
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace tr;
+
+namespace
+{
+juce::String textOf(int p, float v)
+{
+    char b[48];
+    paramText(p, v, b, (int)sizeof b);
+    return b;
+}
+} // namespace
+
+/* ----------------------------------------------------------------------------- the parameters, the outputs */
+juce::AudioProcessorValueTreeState::ParameterLayout ToorProcessor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    for (int p = 0; p < numParams(); ++p) {
+        const ParamDef &d = tr::params()[(size_t)p];
+        juce::ParameterID id{d.id, 1};
+        switch (d.kind) {
+        case K_ONOFF:
+            layout.add(std::make_unique<juce::AudioParameterBool>(id, d.name, d.def >= 0.5f));
+            break;
+        case K_CHOICE: {
+            juce::StringArray c;
+            for (int i = 0; i < d.steps; ++i)
+                c.add(d.choices[i]);
+            layout.add(std::make_unique<juce::AudioParameterChoice>(id, d.name, c, stepOf(p, d.def)));
+            break;
+        }
+        default:
+            layout.add(std::make_unique<juce::AudioParameterFloat>(id, d.name, juce::NormalisableRange<float>(0.0f, 1.0f), d.def,
+                juce::AudioParameterFloatAttributes().withStringFromValueFunction([p](float v, int) { return textOf(p, v); })));
+            break;
+        }
+    }
+    return layout;
+}
+
+juce::AudioProcessor::BusesProperties ToorProcessor::buses()
+{
+    BusesProperties b;
+    b = b.withOutput("Mix", juce::AudioChannelSet::stereo(), true);
+    for (int t = 0; t < NTR; ++t)
+        b = b.withOutput(juce::String(TR_SHORT[t]) + " Out", juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
+ToorProcessor::ToorProcessor()
+    : AudioProcessor(buses()), apvts(*this, nullptr, "T000R", createLayout()), engine(std::make_unique<Engine>())
+{
+    params.resize((size_t)numParams());
+    for (int p = 0; p < numParams(); ++p)
+        params[(size_t)p] = apvts.getParameter(tr::params()[(size_t)p].id);
+    for (int t = 0; t < NTR; ++t) {
+        flashUntil[t].store(0);
+        level[t].store(0.0f);
+    }
+    engine->prepare(48000.0f);
+    morphUi.assign((size_t)numParams(), 0.0f);
+    loadUserPresets();
+    /* the first preset: its pattern (its knobs: the parameters' starting point) */
+    auto v = valuesOf(0);
+    applyPreset(v, patternOf(0));
+    presetLoaded = v;
+    presetPattern = patternOf(0);
+}
+
+void ToorProcessor::setValue(int p, float v)
+{
+    if (auto *q = param(p)) {
+        q->beginChangeGesture();
+        q->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, v));
+        q->endChangeGesture();
+    }
+}
+
+/* ----------------------------------------------------------------------------- the presets */
+int ToorProcessor::numFactory() const { return (int)factoryPresets().size(); }
+int ToorProcessor::getNumPrograms() { return numFactory() + (int)userPresets.size(); }
+
+std::vector<float> ToorProcessor::valuesOf(int index) const
+{
+    std::vector<float> v((size_t)numParams());
+    if (index < numFactory())
+        presetValues(factoryPresets()[(size_t)juce::jmax(0, index)], v.data());
+    else
+        v = userPresets[(size_t)(index - numFactory())].v;
+    v.resize((size_t)numParams(), 0.0f);
+    return v;
+}
+
+Pattern ToorProcessor::patternOf(int index) const
+{
+    if (index < numFactory())
+        return factoryPresets()[(size_t)juce::jmax(0, index)].pat;
+    return userPresets[(size_t)(index - numFactory())].pat;
+}
+
+void ToorProcessor::applyPreset(const std::vector<float> &v, const Pattern &p)
+{
+    for (int i = 0; i < numParams(); ++i)
+        if (params[(size_t)i] != nullptr && std::fabs(params[(size_t)i]->getValue() - v[(size_t)i]) > 1e-6f)
+            params[(size_t)i]->setValueNotifyingHost(v[(size_t)i]);
+    int first = 0;
+    for (int k = 0; k < NVAR; ++k)
+        if (p.chain & (1u << k)) {
+            first = k;
+            break;
+        }
+    curVar = first;
+    setPattern(p);
+}
+
+void ToorProcessor::setCurrentProgram(int index)
+{
+    if (index < 0 || index >= getNumPrograms())
+        return;
+    currentPreset = index;
+    auto v = valuesOf(index);
+    /* (the tempo stays as it is while the host or the clock runs: a preset is a kit, the song's tempo is the song's) */
+    if (playing())
+        v[(size_t)gidx(G_TEMPO)] = value(gidx(G_TEMPO));
+    /* (the mutes, the volume and the morph stay too: they belong to the performance) */
+    for (int t = 0; t < NTR; ++t)
+        v[(size_t)pidx(t, TP_MUTE)] = value(pidx(t, TP_MUTE));
+    v[(size_t)gidx(G_VOLUME)] = value(gidx(G_VOLUME));
+    v[(size_t)gidx(G_MORPH)] = value(gidx(G_MORPH));
+    auto p = patternOf(index);
+    applyPreset(v, p);
+    presetLoaded = v;
+    presetPattern = p;
+}
+
+const juce::String ToorProcessor::getProgramName(int index)
+{
+    if (index >= 0 && index < numFactory())
+        return factoryPresets()[(size_t)index].name;
+    if (index >= numFactory() && index - numFactory() < (int)userPresets.size())
+        return userPresets[(size_t)(index - numFactory())].name;
+    return {};
+}
+
+bool ToorProcessor::presetEdited()
+{
+    if ((int)presetLoaded.size() != numParams())
+        return false;
+    for (int p = 0; p < numParams(); ++p)
+        if (isSound(p) && std::fabs(params[(size_t)p]->getValue() - presetLoaded[(size_t)p]) > 0.002f)
+            return true;
+    return patternToString(pattern()) != patternToString(presetPattern);
+}
+
+juce::File ToorProcessor::presetFolder()
+{
+    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("T000R").getChildFile("Presets");
+}
+
+void ToorProcessor::loadUserPresets()
+{
+    userPresets.clear();
+    auto files = presetFolder().findChildFiles(juce::File::findFiles, false, "*.toor");
+    files.sort();
+    for (auto &f : files) {
+        std::unique_ptr<juce::XmlElement> x(juce::XmlDocument::parse(f));
+        if (!x || !x->hasTagName("T000R_PRESET"))
+            continue;
+        UserPreset u;
+        u.name = x->getStringAttribute("name", f.getFileNameWithoutExtension());
+        u.v.resize((size_t)numParams());
+        for (int p = 0; p < numParams(); ++p)
+            u.v[(size_t)p] = (float)juce::jlimit(0.0, 1.0, x->getDoubleAttribute(tr::params()[(size_t)p].id, tr::params()[(size_t)p].def));
+        u.pat = patternFromString(x->getStringAttribute("pattern").toStdString());
+        userPresets.push_back(std::move(u));
+    }
+}
+
+int ToorProcessor::savePreset(const juce::String &name)
+{
+    auto n = name.trim().isEmpty() ? juce::String("MY KIT") : name.trim().substring(0, 24);
+    juce::XmlElement x("T000R_PRESET");
+    x.setAttribute("name", n);
+    for (int p = 0; p < numParams(); ++p)
+        x.setAttribute(tr::params()[(size_t)p].id, (double)params[(size_t)p]->getValue());
+    x.setAttribute("pattern", juce::String(patternToString(pattern())));
+    auto dir = presetFolder();
+    if (!dir.createDirectory())
+        return -1;
+    auto f = dir.getChildFile(juce::File::createLegalFileName(n) + ".toor");
+    if (!x.writeTo(f))
+        return -1;
+    loadUserPresets();
+    for (int i = 0; i < (int)userPresets.size(); ++i)
+        if (userPresets[(size_t)i].name == n) {
+            currentPreset = numFactory() + i;
+            presetLoaded = userPresets[(size_t)i].v;
+            presetPattern = userPresets[(size_t)i].pat;
+            updateHostDisplay(ChangeDetails().withProgramChanged(true));
+            return numFactory() + i;
+        }
+    return -1;
+}
+
+/* ----------------------------------------------------------------------------- the pattern, the morph */
+Pattern ToorProcessor::pattern() const
+{
+    const juce::SpinLock::ScopedLockType l(lock);
+    return patUi;
+}
+
+void ToorProcessor::setPattern(const Pattern &p)
+{
+    const juce::SpinLock::ScopedLockType l(lock);
+    patUi = p;
+    patVersion.fetch_add(1);
+}
+
+void ToorProcessor::storeMorph()
+{
+    const juce::SpinLock::ScopedLockType l(lock);
+    for (int p = 0; p < numParams(); ++p)
+        morphUi[(size_t)p] = params[(size_t)p]->getValue();
+    morphSet = true;
+    morphVersion.fetch_add(1);
+}
+
+void ToorProcessor::clearMorph()
+{
+    const juce::SpinLock::ScopedLockType l(lock);
+    morphSet = false;
+    morphVersion.fetch_add(1);
+}
+
+void ToorProcessor::hit(int track, float vel)
+{
+    int a, n, b, m;
+    hitFifo.prepareToWrite(1, a, n, b, m);
+    if (n > 0) {
+        hits[(size_t)a] = {track, vel};
+        hitFifo.finishedWrite(1);
+    }
+}
+
+/* INST REC: a hit while the pattern plays lands on the nearest step of the variation playing */
+void ToorProcessor::recordHit(int track)
+{
+    const juce::SpinLock::ScopedTryLockType l(lock);
+    if (!l.isLocked())
+        return;
+    long k = (long)std::floor(ppqNow * 4.0 + 0.5);
+    if (k < 0)
+        return;
+    int var = varNow.load();
+    Variation &v = patUi.v[juce::jlimit(0, NVAR - 1, var)];
+    int s = (int)(k % v.last[track]);
+    v.s[track][s].on = 1;
+    patVersion.fetch_add(1);
+    patVersionEngine = -1;     /* (the engine takes it at once, below) */
+}
+
+/* ----------------------------------------------------------------------------- the audio */
+bool ToorProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
+{
+    auto o = layouts.getMainOutputChannelSet();
+    if (o != juce::AudioChannelSet::stereo() && o != juce::AudioChannelSet::mono())
+        return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b) {
+        auto s = layouts.outputBuses[b];
+        if (!s.isDisabled() && s != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return layouts.inputBuses.isEmpty();
+}
+
+void ToorProcessor::prepareToPlay(double sampleRate, int)
+{
+    const juce::SpinLock::ScopedLockType l(lock);
+    Pattern keep = engine->pat;
+    engine->prepare((float)sampleRate);
+    engine->pat = keep;
+    patVersionEngine = 0;
+    morphVersionEngine = 0;
+    internalPpq = 0.0;
+}
+
+void ToorProcessor::handleMidi(const juce::MidiMessage &m, bool isPlaying)
+{
+    if (m.isController() && m.getControllerNumber() == 74) {
+        /* (CC 74 moves the analog filter around where its knob stands: it never takes the knob away) */
+        ccFilter = ((float)m.getControllerValue() - 64.0f) / 64.0f;
+        return;
+    }
+    if (!m.isNoteOn())
+        return;
+    const int note = m.getNoteNumber();
+    for (int t = 0; t < NTR; ++t) {
+        /* (the drum map's neighbours too: 35 a kick, 40 a snare, 43/47/48/50 toms, 44 a pedal hat, 57 a crash, 59 a ride) */
+        bool match = note == TR_NOTE[t] || (t == T_BD && note == 35) || (t == T_SD && note == 40) ||
+                     (t == T_LT && (note == 43 || note == 47)) || (t == T_HT && (note == 48 || note == 50)) ||
+                     (t == T_CH && note == 44) || (t == T_CC && note == 57) || (t == T_RC && note == 59);
+        if (match) {
+            engine->hit(t, (float)m.getVelocity() / 127.0f);
+            if (isPlaying && instRec.load())
+                recordHit(t);
+        }
+    }
+}
+
+void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    Engine &e = *engine;
+    for (int p = 0; p < numParams(); ++p)
+        e.setParam(p, params[(size_t)p]->getValue());
+
+    /* the clock: the host's while it plays; else its own (the host's tempo if it has one) */
+    Transport t;
+    double bpm = bpmOf(value(gidx(G_TEMPO)));
+    bool hostPlay = false;
+    double hostPpq = 0.0;
+    if (auto *ph = getPlayHead())
+        if (auto pos = ph->getPosition()) {
+            if (auto b = pos->getBpm())
+                if (wrapperType != wrapperType_Standalone)
+                    bpm = *b;
+            hostPlay = pos->getIsPlaying();
+            if (auto q = pos->getPpqPosition())
+                hostPpq = *q;
+        }
+    if (wrapperType == wrapperType_Standalone)
+        hostPlay = false;
+    if (hostPlay) {
+        t.playing = true;
+        t.ppq = hostPpq;
+        internalPlay.store(false);
+    } else if (internalPlay.load()) {
+        if (!engineWasInternal)
+            internalPpq = 0.0;
+        t.playing = true;
+        t.ppq = internalPpq;
+    }
+    engineWasInternal = !hostPlay && internalPlay.load();
+    t.bpm = juce::jlimit(20.0, 400.0, bpm);
+    hostPlaying.store(hostPlay);
+    bpmNow.store((float)t.bpm);
+    ppqNow = t.ppq;
+
+    /* the outputs: the mix, and the channels whose own output is on */
+    float *L = buffer.getWritePointer(0);
+    float *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+    float *outs[2 * NTR] = {};
+    bool anyOut = false;
+    for (int tr_ = 0; tr_ < NTR; ++tr_) {
+        auto *bus = getBus(false, 1 + tr_);
+        if (bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() == 2) {
+            int ch0 = getChannelIndexInProcessBlockBuffer(false, 1 + tr_, 0);
+            if (ch0 + 1 < buffer.getNumChannels()) {
+                outs[2 * tr_] = buffer.getWritePointer(ch0);
+                outs[2 * tr_ + 1] = buffer.getWritePointer(ch0 + 1);
+                anyOut = true;
+            }
+        }
+    }
+    const double spb = t.bpm / 60.0 / getSampleRate();
+    {
+        const juce::SpinLock::ScopedTryLockType lk(lock);
+        if (lk.isLocked()) {
+            if (patVersionEngine != patVersion.load()) {
+                patVersionEngine = patVersion.load();
+                e.pat = patUi;
+            }
+            if (morphVersionEngine != morphVersion.load()) {
+                morphVersionEngine = morphVersion.load();
+                e.morphTarget = morphUi;
+                e.morphSet = morphSet.load();
+            }
+        }
+    }
+    e.curVar = curVar.load();
+    if (fillOnce.exchange(false))
+        e.fillOnce = true;
+    {
+        int a, cnt, b, m2;
+        hitFifo.prepareToRead(hitFifo.getNumReady(), a, cnt, b, m2);
+        for (int i = 0; i < cnt + m2; ++i) {
+            const PadHit &h = i < cnt ? hits[(size_t)(a + i)] : hits[(size_t)(b + i - cnt)];
+            e.hit(h.track, h.vel);
+            if (t.playing && instRec.load())
+                recordHit(h.track);
+        }
+        hitFifo.finishedRead(cnt + m2);
+    }
+    if (patVersionEngine == -1) {
+        const juce::SpinLock::ScopedTryLockType lk(lock);
+        if (lk.isLocked()) {
+            patVersionEngine = patVersion.load();
+            e.pat = patUi;
+        }
+    }
+    int at = 0;
+    auto seg = [&](int from, int to) {
+        if (to <= from)
+            return;
+        Transport s = t;
+        s.ppq = t.ppq + from * spb;
+        float *o[2 * NTR];
+        for (int i = 0; i < 2 * NTR; ++i)
+            o[i] = outs[i] != nullptr ? outs[i] + from : nullptr;
+        e.ccFilter = ccFilter;
+        e.process(L + from, R ? R + from : nullptr, to - from, s, anyOut ? o : nullptr);
+    };
+    for (const auto meta : midi) {
+        int pos = juce::jlimit(0, n, meta.samplePosition);
+        if (pos > at) {
+            seg(at, pos);
+            at = pos;
+        }
+        ppqNow = t.ppq + at * spb;
+        handleMidi(meta.getMessage(), t.playing);
+    }
+    seg(at, n);
+    if (t.playing && !hostPlay)
+        internalPpq += n * spb;
+    if (R == nullptr && buffer.getNumChannels() < 2) {
+        /* (a mono host: the mix as it is in L) */
+    }
+    /* what the panel shows */
+    stepNow.store(e.stepNow.load());
+    varNow.store(e.varNow.load());
+    barNow.store(e.barNow.load());
+    score.store(e.score.load());
+    goalAt.store(e.goalAt.load());
+    inFill.store(e.inFill.load());
+    auto f = e.flash.exchange(0);
+    auto now = juce::Time::getMillisecondCounter();
+    for (int i = 0; i < NTR; ++i) {
+        if (f & (1u << i))
+            flashUntil[i] = now + 90;
+        level[i].store(e.level[i].load());
+    }
+    masterLevel.store(e.masterLevel.load());
+}
+
+/* ----------------------------------------------------------------------------- the project's state */
+void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
+{
+    auto state = apvts.copyState();
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    xml->setAttribute("pattern", juce::String(patternToString(pattern())));
+    xml->setAttribute("variation", curVar.load());
+    xml->setAttribute("preset", currentPreset.load());
+    xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("uiScaleSet", uiScaleSet.load());
+    xml->setAttribute("track", selTrack.load());
+    xml->setAttribute("studio", studio.load());
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        if (morphSet.load()) {
+            juce::StringArray a;
+            for (float v : morphUi)
+                a.add(juce::String(v, 4));
+            xml->setAttribute("morph", a.joinIntoString(","));
+        }
+    }
+    copyXmlToBinary(*xml, destData);
+}
+
+void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
+{
+    std::unique_ptr<juce::XmlElement> xml(getXmlFromBinary(data, sizeInBytes));
+    if (!xml || !xml->hasTagName(apvts.state.getType()))
+        return;
+    Pattern p = patternFromString(xml->getStringAttribute("pattern").toStdString());
+    int var = juce::jlimit(0, NVAR - 1, xml->getIntAttribute("variation", 0));
+    if (xml->hasAttribute("uiScale")) {
+        uiScale = (float)xml->getDoubleAttribute("uiScale", 0.7);
+        uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
+    }
+    selTrack = juce::jlimit(0, NTR - 1, xml->getIntAttribute("track", 0));
+    studio = xml->getBoolAttribute("studio", false);
+    juce::String morph = xml->getStringAttribute("morph");
+    int pr = xml->getIntAttribute("preset", 0);
+    for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "morph", "preset"})
+        xml->removeAttribute(a);
+    apvts.replaceState(juce::ValueTree::fromXml(*xml));
+    /* every parameter set to the value the project saved (also a switch the host had left between its positions) */
+    for (int i = 0; i < numParams(); ++i) {
+        auto node = apvts.state.getChildWithProperty("id", juce::String(tr::params()[(size_t)i].id));
+        if (node.isValid() && node.hasProperty("value")) {
+            float v = params[(size_t)i]->convertTo0to1((float)(double)node.getProperty("value"));
+            if (std::fabs(params[(size_t)i]->getValue() - v) > 1e-6f)
+                params[(size_t)i]->setValueNotifyingHost(v);
+        }
+    }
+    setPattern(p);
+    curVar = var;
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        juce::StringArray a;
+        a.addTokens(morph, ",", "");
+        if (a.size() == numParams()) {
+            for (int i = 0; i < numParams(); ++i)
+                morphUi[(size_t)i] = juce::jlimit(0.0f, 1.0f, a[i].getFloatValue());
+            morphSet = true;
+        } else
+            morphSet = false;
+        morphVersion.fetch_add(1);
+    }
+    currentPreset = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1), pr);
+    presetLoaded = valuesOf(currentPreset.load());
+    presetPattern = patternOf(currentPreset.load());
+}
+
+juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new ToorProcessor(); }
