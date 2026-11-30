@@ -6,6 +6,7 @@
  * then the accent, the reverb and the delay, the master effect, the analog effect, the master and the clock.
  * Values are 0..1 as the host sees them; paramText() shows them as the panel would. */
 #pragma once
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
