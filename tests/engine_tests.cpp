@@ -1,0 +1,220 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (T000R!) */
+/* T000R!'s engine tests, without JUCE: every channel in both circuits at three rates (it sounds, it ends, nothing
+ * explodes), the sequencer (a step plays once at any buffer size, LAST, HAT TRICK, mute, the fill and its goal), the
+ * pattern's text form, every factory preset (it plays, stays in bounds, is silent while stopped). */
+#include "Engine.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+using namespace tr;
+static int fails = 0;
+#define CHECK(c, ...)                                                                                                  \
+    do {                                                                                                               \
+        if (!(c)) {                                                                                                    \
+            ++fails;                                                                                                   \
+            std::printf("FAIL %s:%d: ", __FILE__, __LINE__);                                                           \
+            std::printf(__VA_ARGS__);                                                                                  \
+            std::printf("\n");                                                                                         \
+        }                                                                                                              \
+    } while (0)
+
+/* the hits the engine played on channel ch (its flash bit, looked at every 32 samples) */
+static int hitsOf(Engine &e, int ch, int n, Transport t, float sr)
+{
+    std::vector<float> l(32), r(32);
+    int count = 0;
+    for (int i = 0; i < n; i += 32) {
+        Transport s = t;
+        s.ppq = t.ppq + (double)i * t.bpm / 60.0 / sr;
+        e.process(l.data(), r.data(), 32, s);
+        if (e.flash.exchange(0) & (1u << ch))
+            ++count;
+    }
+    return count;
+}
+
+static void run(Engine &e, std::vector<float> &l, std::vector<float> &r, int n, Transport t, int block, float sr)
+{
+    l.assign((size_t)n, 0.0f);
+    r.assign((size_t)n, 0.0f);
+    for (int i = 0; i < n; i += block) {
+        int k = std::min(block, n - i);
+        Transport s = t;
+        s.ppq = t.ppq + (double)i * t.bpm / 60.0 / sr;
+        e.process(l.data() + i, r.data() + i, k, s);
+    }
+}
+
+/* the onsets: where the signal jumps from quiet */
+static int onsets(const std::vector<float> &x, float sr)
+{
+    int n = 0, hold = 0;
+    float env = 0.0f;
+    for (size_t i = 0; i < x.size(); ++i) {
+        float a = std::fabs(x[i]);
+        if (hold > 0)
+            --hold;
+        if (a > 0.05f && env < 0.01f && hold == 0) {
+            ++n;
+            hold = (int)(sr * 0.03f);
+        }
+        env = std::max(a, env * 0.995f);
+    }
+    return n;
+}
+
+int main()
+{
+    /* every channel, both circuits, three rates */
+    for (float sr : {44100.0f, 48000.0f, 96000.0f})
+        for (int c = 0; c < NTR; ++c)
+            for (int m = 0; m < 2; ++m) {
+                Engine e;
+                e.prepare(sr);
+                e.setParam(isLayer(c) ? pidx(c, TP_MIX) : pidx(c, TP_MODEL), m ? 1.0f : 0.0f);
+                e.hit(c, 1.0f);
+                std::vector<float> l, r;
+                run(e, l, r, (int)(sr * (c >= T_CC ? 16.0f : 4.0f)), Transport(), 256, sr);
+                float peak = 0.0f, tail = 0.0f;
+                bool finite = true;
+                for (size_t i = 0; i < l.size(); ++i) {
+                    finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]);
+                    peak = std::max(peak, std::fabs(l[i]));
+                    if (i > l.size() * 3 / 4)
+                        tail = std::max(tail, std::fabs(l[i]));
+                }
+                CHECK(finite, "%s %s at %.0f: not finite", TR_SHORT[c], m ? "909" : "808", sr);
+                CHECK(peak > 0.05f, "%s %s at %.0f: too quiet (%.3f)", TR_SHORT[c], m ? "909" : "808", sr, peak);
+                CHECK(peak < 1.0f, "%s %s at %.0f: clips (%.3f)", TR_SHORT[c], m ? "909" : "808", sr, peak);
+                CHECK(tail < 0.003f, "%s %s at %.0f: does not end (%.4f)", TR_SHORT[c], m ? "909" : "808", sr, tail);
+            }
+
+    /* the sequencer: four kicks a bar, at any buffer size, the same */
+    {
+        const float sr = 48000.0f;
+        int counts[3];
+        int bs[3] = {1, 64, 1024};
+        for (int b = 0; b < 3; ++b) {
+            Engine e;
+            e.prepare(sr);
+            e.setParam(pidx(T_BD, TP_DECAY), 0.0f);
+            for (int s = 0; s < NSTEP; s += 4)
+                e.pat.v[0].s[T_BD][s].on = 1;
+            Transport t;
+            t.playing = true;
+            t.bpm = 120.0;
+            std::vector<float> l, r;
+            run(e, l, r, (int)(sr * 2.0f) - 100, t, bs[b], sr);   /* one bar */
+            counts[b] = onsets(l, sr);
+        }
+        CHECK(counts[0] == 4 && counts[1] == 4 && counts[2] == 4, "kicks a bar: %d %d %d", counts[0], counts[1], counts[2]);
+    }
+    /* LAST: a 3-step rim against 16 */
+    {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        e.pat.v[0].s[T_RS][0].on = 1;
+        e.pat.v[0].last[T_RS] = 3;
+        Transport t;
+        t.playing = true;
+        t.bpm = 120.0;
+        int n = hitsOf(e, T_RS, (int)(sr * 2.0f) - 100, t, sr);
+        CHECK(n == 6, "LAST 3: %d hits in a bar (6 expected)", n);
+    }
+    /* HAT TRICK: a step of 3 */
+    {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        e.setParam(pidx(T_CH, TP_DECAY), 0.1f);
+        e.pat.v[0].s[T_CH][0].on = 1;
+        e.pat.v[0].s[T_CH][0].sub = 3;
+        Transport t;
+        t.playing = true;
+        t.bpm = 60.0;
+        int n = hitsOf(e, T_CH, (int)(sr * 0.24f), t, sr);
+        CHECK(n == 3, "HAT TRICK 3: %d hits", n);
+    }
+    /* mute */
+    {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        e.pat.v[0].s[T_BD][0].on = 1;
+        e.setParam(pidx(T_BD, TP_MUTE), 1.0f);
+        Transport t;
+        t.playing = true;
+        std::vector<float> l, r;
+        run(e, l, r, 20000, t, 256, sr);
+        float pk = 0;
+        for (float x : l)
+            pk = std::max(pk, std::fabs(x));
+        CHECK(pk < 1e-4f, "muted BD sounds (%.4f)", pk);
+    }
+    /* the fill every 2 bars: goals */
+    {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        e.setParam(gidx(G_FILL), valueOf(gidx(G_FILL), 1));
+        e.pat.v[0].s[T_BD][0].on = 1;
+        Transport t;
+        t.playing = true;
+        t.bpm = 120.0;
+        std::vector<float> l, r;
+        run(e, l, r, (int)(sr * 2.0f * 6.5f), t, 512, sr);
+        CHECK(e.score.load() == 3, "goals after 6 bars, a fill every 2: %d", e.score.load());
+    }
+    /* the pattern as text */
+    {
+        Pattern p;
+        p.chain = 0x05;
+        p.v[0].s[T_SD][4] = Step{1, 2, 3, -2};
+        p.v[2].accent[7] = 1;
+        p.v[2].last[T_CH] = 12;
+        p.v[2].s[T_RC][15].on = 1;
+        Pattern q = patternFromString(patternToString(p));
+        CHECK(q.chain == 0x05 && q.v[0].s[T_SD][4].on && q.v[0].s[T_SD][4].prob == 2 && q.v[0].s[T_SD][4].sub == 3 &&
+                  q.v[0].s[T_SD][4].nudge == -2 && q.v[2].accent[7] && q.v[2].last[T_CH] == 12 && q.v[2].s[T_RC][15].on,
+              "the pattern's text form");
+    }
+    /* every factory preset: it plays, it stays in bounds; stopped it is silent */
+    for (const auto &pr : factoryPresets()) {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        std::vector<float> v((size_t)numParams());
+        presetValues(pr, v.data());
+        for (int i = 0; i < numParams(); ++i)
+            e.setParam(i, v[(size_t)i]);
+        e.pat = pr.pat;
+        std::vector<float> l, r;
+        run(e, l, r, (int)(sr * 1.0f), Transport(), 512, sr);
+        float pk = 0;
+        for (float x : l)
+            pk = std::max(pk, std::fabs(x));
+        CHECK(pk < 1e-4f, "%s sounds by itself (%.4f)", pr.name, pk);
+        Transport t;
+        t.playing = true;
+        t.bpm = pr.tempo;
+        run(e, l, r, (int)(sr * 8.0f), t, 333, sr);
+        pk = 0;
+        bool fin = true;
+        for (size_t i = 0; i < l.size(); ++i) {
+            fin = fin && std::isfinite(l[i]) && std::isfinite(r[i]);
+            pk = std::max(pk, std::max(std::fabs(l[i]), std::fabs(r[i])));
+        }
+        bool empty = true;
+        for (auto &va : pr.pat.v)
+            empty = empty && va.empty();
+        CHECK(fin, "%s: not finite", pr.name);
+        CHECK(empty || pk > 0.1f, "%s: too quiet (%.3f)", pr.name, pk);
+        CHECK(pk <= 1.0f, "%s: clips (%.3f)", pr.name, pk);
+    }
+    std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
+    return fails ? 1 : 0;
+}

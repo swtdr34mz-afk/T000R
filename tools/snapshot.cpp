@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: MPL-2.0
+ * Copyright (C) 2026 swtdr34mz (T000R!) */
+/* A picture of the editor (a PNG), without a window: for checking the panel's drawing - and the plugin's basics on
+ * the way: it plays, its state (knobs, pattern, morph) is saved and loaded again, and nothing on the panel lies on top
+ * of something else (the check lists every overlap; none: it passes). With a section prefix also every zoomable
+ * section on its own, large (prefix-<n>.png).
+ *   ToorShot out.png [scale] [preset] [sections-prefix] [studio] */
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+int main(int argc, char **argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::String out = argc > 1 ? argv[1] : "shot.png";
+    float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
+    int preset = argc > 3 ? std::atoi(argv[3]) : 0;
+    juce::String sections = argc > 4 ? argv[4] : "";
+    bool studio = argc > 5 && juce::String(argv[5]) == "studio";
+    int fails = 0;
+    ToorProcessor proc;
+    proc.setPlayConfigDetails(0, 2, 48000.0, 512);
+    proc.prepareToPlay(48000.0, 512);
+    proc.setCurrentProgram(preset);
+    proc.setInternalPlay(true);
+    juce::AudioBuffer<float> buf(2 * (1 + tr::NTR), 512);
+    float peak = 0.0f;
+    for (int b = 0; b < 400; b++) {
+        juce::MidiBuffer m;
+        if (b == 3)
+            m.addEvent(juce::MidiMessage::noteOn(10, 36, (juce::uint8)120), 7);
+        buf.clear();
+        proc.processBlock(buf, m);
+        peak = juce::jmax(peak, buf.getMagnitude(0, 512));
+    }
+    std::printf("processed: peak %.3f\n", peak);
+    if (peak < 0.05f || peak > 1.0f)
+        ++fails;
+    {
+        /* the state: the pattern and a knob saved, loaded into a second plugin */
+        ToorProcessor a;
+        auto p = a.pattern();
+        p.v[3].s[tr::T_CC][7].on = 1;
+        p.v[3].s[tr::T_CC][7].sub = 3;
+        p.chain = 0x09;
+        a.setPattern(p);
+        a.param(tr::pidx(tr::T_RS, tr::TP_MODEL))->setValueNotifyingHost(0.0f);
+        a.storeMorph();
+        juce::MemoryBlock mb;
+        a.getStateInformation(mb);
+        ToorProcessor b;
+        b.param(tr::pidx(tr::T_RS, tr::TP_MODEL))->setValueNotifyingHost(1.0f);
+        b.setStateInformation(mb.getData(), (int)mb.getSize());
+        auto q = b.pattern();
+        bool ok = q.v[3].s[tr::T_CC][7].on && q.v[3].s[tr::T_CC][7].sub == 3 && q.chain == 0x09 &&
+                  b.param(tr::pidx(tr::T_RS, tr::TP_MODEL))->getValue() < 0.01f && b.morphStored();
+        std::printf("state test: %s (%d bytes)\n", ok ? "passed" : "FAILED", (int)mb.getSize());
+        fails += ok ? 0 : 1;
+    }
+    proc.studio = studio;
+    std::unique_ptr<juce::AudioProcessorEditor> ed(proc.createEditor());
+    auto *pe = dynamic_cast<ToorEditor *>(ed.get());
+    ed->setSize((int)std::lround(trui::Panel::W * scale), (int)std::lround((trui::Panel::H + trui::Bar::H) * scale));
+    if (pe != nullptr) {
+        auto ov = pe->getPanel().overlaps();
+        for (auto &o : ov)
+            std::printf("overlap: %s\n", o.toRawUTF8());
+        std::printf("overlap check: %s (%d)\n", ov.empty() ? "passed" : "FAILED", (int)ov.size());
+        fails += ov.empty() ? 0 : 1;
+        pe->getPanel().poll();
+    }
+    auto write = [](const juce::Image &img, const juce::String &name) {
+        juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(name);
+        f.deleteFile();
+        juce::FileOutputStream os(f);
+        juce::PNGImageFormat().writeImageToStream(img, os);
+        std::printf("wrote %s (%d x %d)\n", name.toRawUTF8(), img.getWidth(), img.getHeight());
+    };
+    juce::Image img(juce::Image::RGB, ed->getWidth(), ed->getHeight(), true);
+    {
+        juce::Graphics g(img);
+        ed->paintEntireComponent(g, true);
+    }
+    write(img, out);
+    if (pe != nullptr && std::getenv("SECTIONS_JSON") != nullptr) {
+        /* the sections in the picture's pixels (for the manual's crops) */
+        juce::String j = "{\"sections\": [";
+        bool first = true;
+        for (auto &s : pe->getPanel().zoomSections()) {
+            auto a = s.area.translated(0.0f, (float)trui::Bar::H) * scale, t = s.tab.translated(0.0f, (float)trui::Bar::H) * scale;
+            j << (first ? "" : ", ") << "{\"area\": [" << a.getX() << ", " << a.getY() << ", " << a.getWidth() << ", " << a.getHeight()
+              << "], \"tab\": [" << t.getX() << ", " << t.getY() << ", " << t.getWidth() << ", " << t.getHeight() << "]}";
+            first = false;
+        }
+        j << "]}";
+        juce::File(std::getenv("SECTIONS_JSON")).replaceWithText(j);
+    }
+    if (std::getenv("TIPALL") != nullptr) {
+        /* every control's tooltip, and how many have the manual's line */
+        juce::TooltipWindow *tw = nullptr;
+        for (auto *k : ed->getChildren())
+            if (auto *t = dynamic_cast<juce::TooltipWindow *>(k))
+                tw = t;
+        int all = 0, lined = 0;
+        std::function<void(juce::Component &)> walk = [&](juce::Component &k) {
+            for (auto *ch : k.getChildren()) {
+                if (ch == tw || !ch->isVisible())
+                    continue;
+                auto t = tw != nullptr ? tw->getTipFor(*ch) : juce::String();
+                if (t.isNotEmpty()) {
+                    ++all;
+                    if (t.containsChar('\n'))
+                        ++lined;
+                    else
+                        std::printf("NO LINE: %s\n", t.toRawUTF8());
+                }
+                walk(*ch);
+            }
+        };
+        walk(*ed);
+        std::printf("TIPS %d with a line of %d\n", lined, all);
+    }
+    if (sections.isNotEmpty() && pe != nullptr) {
+        /* every section, large: the editor drawn at 2.5x, each section cut out of it */
+        const float big = 2.5f;
+        ed->setSize((int)std::lround(trui::Panel::W * big), (int)std::lround((trui::Panel::H + trui::Bar::H) * big));
+        juce::Image all(juce::Image::RGB, ed->getWidth(), ed->getHeight(), true);
+        {
+            juce::Graphics g(all);
+            ed->paintEntireComponent(g, true);
+        }
+        int i = 0;
+        for (auto &s : pe->getPanel().zoomSections()) {
+            auto r = s.area.expanded(6.0f).translated(0.0f, (float)trui::Bar::H) * big;
+            write(all.getClippedImage(r.toNearestInt().getIntersection(all.getBounds())), sections + "-" + juce::String(i++) + ".png");
+        }
+    }
+    return fails == 0 ? 0 : 1;
+}
