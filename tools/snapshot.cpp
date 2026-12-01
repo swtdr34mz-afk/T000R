@@ -33,6 +33,18 @@ int main(int argc, char **argv)
         peak = juce::jmax(peak, buf.getMagnitude(0, 512));
     }
     std::printf("processed: peak %.3f\n", peak);
+    if (std::getenv("REMOTETEST") != nullptr) {
+        /* the phone remote: on, its link, then a few seconds for a phone (curl) to talk to it */
+        bool on = proc.remote.setEnabled(true);
+        std::printf("remote %s %s\n", on ? "on" : "OFF", proc.remote.url().toRawUTF8());
+        std::fflush(stdout);
+        juce::Timer::callAfterDelay(std::atoi(std::getenv("REMOTETEST")), [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        std::printf("after: variation %d, playing %d, swing %.2f\n", proc.curVar.load(), proc.playing() ? 1 : 0,
+                    proc.value(tr::gidx(tr::G_SWING)));
+        proc.remote.setEnabled(false);
+        return 0;
+    }
     if (peak < 0.05f || peak > 1.0f)
         ++fails;
     {

@@ -11,6 +11,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
+#include "SwtdRemote.h"
 
 /* the clock the panel's lights and the scoreboard go by: the computer's, or (for the film tool, which draws slower
  * than real time) a clock of its own */
@@ -99,6 +100,11 @@ public:
     std::atomic<float> level[tr::NTR];
     std::atomic<float> masterLevel{0.0f};
     std::atomic<float> bpmNow{120.0f};
+
+    /* the phone remote (swtd-remote/): KICK OFF, the variations, FILL IN, swing, accent, tempo, MORPH, the mutes, the
+     * ten faders, the master and the presets from a phone on the Wi-Fi */
+    swtd::remote::Remote remote{"T000R!", juce::Colour(0xff7ad83a), this};
+    void setupRemote();
 
 private:
     std::unique_ptr<tr::Engine> engine;

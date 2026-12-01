@@ -20,6 +20,10 @@ public:
     static constexpr int H = 46;
     explicit Bar(ToorProcessor &p) : proc(p)
     {
+        /* PHONE: the phone remote's QR code, a key like SAVE */
+        phone = proc.remote.makeButton(juce::Colour(0xffeae2d2), juce::Colour(0xff34312c));
+        phone->setBounds(1262, 7, 104, H - 14);
+        addAndMakeVisible(*phone);
         timerCallback();
         startTimerHz(8);
     }
@@ -39,6 +43,7 @@ private:
     ToorProcessor &proc;
     juce::String shown;
     std::unique_ptr<juce::AlertWindow> dialog;
+    std::unique_ptr<juce::Component> phone;
 };
 } // namespace trui
 

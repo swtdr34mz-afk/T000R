@@ -69,7 +69,7 @@ void Bar::paint(juce::Graphics &g)
     g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
-    g.drawText(juce::String::fromUTF8("click a section's name to zoom in  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 600, (float)H), juce::Justification::centredLeft);
+    g.drawText(juce::String::fromUTF8("click a section's name to zoom in  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 490, (float)H), juce::Justification::centredLeft);
 }
 
 void Bar::presetMenu()
