@@ -33,20 +33,20 @@ def r16(x, y, w):
 
 # the shots, by the beat: (from, to, framing, drift (end framing, or None: a slow push in), spotlight rect or None)
 SHOTS = [
-    (0, 8, r16(0, 0, 1600), r16(60, 40, 1480), None),                                          # 909 techno, the panel
-    (8, 16, r16(150, 300, 760), None, (269, 312, 143, 546)),                                    # 01 MIX on the kick layer
-    (16, 20, r16(250, 290, 1080), None, (417, 312, 886, 546)),                                  # 02 tune / decay
-    (20, 24, r16(760, 120, 840), None, (1320, 130, 240, 550)),                                  # 03 the selected channel
-    (24, 28, r16(0, 560, 840), None, (40, 890, 1330, 150)),                                     # 04 TR-REC
-    (28, 32, r16(330, 600, 780), None, (560, 890, 700, 150)),                                   # 05 HAT TRICK
-    (32, 36, r16(0, 60, 900), None, (20, 110, 250, 760)),                                       # 06 swing / OFFSIDE
-    (36, 40, r16(0, 520, 900), None, None),                                                     # 07 probability
-    (40, 44, r16(880, 110, 720), None, (1080, 200, 225, 110)),                                  # 08 analog FX
-    (44, 48, r16(560, 110, 800), None, (785, 200, 300, 110)),                                   # 09 master FX
+    (0, 8, r16(0, 0, 1600), r16(60, 40, 1480), None),                                          # techno, the panel
+    (8, 16, r16(250, 180, 560), None, (322, 258, 237, 196)),                                    # 01 MIX on the kick layer
+    (16, 20, r16(316, 190, 980), None, (320, 258, 956, 312)),                                   # 02 tune / decay
+    (20, 24, r16(1000, 180, 600), None, (1300, 258, 274, 420)),                                 # 03 the selected channel
+    (24, 28, r16(0, 650, 900), None, (30, 806, 1100, 120)),                                     # 04 STEP REC
+    (28, 32, r16(300, 700, 760), None, (330, 870, 720, 60)),                                    # 05 HAT TRICK
+    (32, 36, r16(940, 20, 660), None, (1115, 80, 70, 84)),                                      # 06 swing / OFFSIDE
+    (36, 40, r16(150, 640, 860), None, None),                                                   # 07 probability
+    (40, 44, r16(0, 470, 700), None, (24, 682, 276, 106)),                                      # 08 analog FX
+    (44, 48, r16(0, 360, 700), None, (24, 576, 276, 106)),                                      # 09 master FX
     (48, 52, r16(0, 0, 1600), r16(40, 30, 1520), None),                                         # 10 MORPH: all the knobs
-    (52, 56, r16(820, 560, 780), None, (1380, 870, 200, 80)),                                   # 10 MORPH: the fader
+    (52, 56, r16(980, 600, 620), None, (1385, 860, 170, 60)),                                   # 10 MORPH: the fader
     (56, 60, r16(60, 40, 1480), r16(0, 0, 1600), None),                                         # the fill
-    (60, 61.6, r16(1060, 70, 540), None, None),                                                 # GOAL
+    (60, 61.6, r16(560, 20, 480), None, None),                                                  # GOAL
     (61.6, 64, r16(0, 0, 1600), None, None),                                                    # the end card
 ]
 # the ten functions: (beat from, to, number, big, small)
@@ -269,7 +269,7 @@ raw = np.frombuffer(wf.readframes(n), dtype=np.uint8).reshape(-1, 3)
 x = (raw[:, 0].astype(np.int32) | (raw[:, 1].astype(np.int32) << 8) | (raw[:, 2].astype(np.int32) << 16))
 x = np.where(x >= 2 ** 23, x - 2 ** 24, x).astype(np.float64) / 2 ** 23
 x = x.reshape(-1, 2)
-x *= 0.70 / max(1e-9, np.abs(x).max())
+x *= 0.82 / max(1e-9, np.abs(x).max())
 tt = np.arange(len(x)) / sr
 x *= np.clip((30.0 - tt) / 1.0, 0.0, 1.0)[:, None] ** 1.5
 pcm = (x * 8388607).astype(np.int32)
