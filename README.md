@@ -26,10 +26,10 @@ Bugs, wishes, sounds: [Discord](https://discord.gg/38wPnGZb7). Support: [ko-fi.c
 
 | Channel | Circuits | Knobs |
 |---|---|---|
-| BD | 808 + 909 (MIX) | Tune, Decay, Attack, Tone, Drive |
-| SD | 808 + 909 (MIX) | Tune, Decay, Snappy, Tone, Snap Decay |
-| LT, HT | 808 + 909 (MIX) | Tune, Decay, Bend, Noise, Drive |
-| RS, HC, CH, OH, CC, RC | 808 or 909 (MODEL) | Tune, Decay, Tone (HC: Spread) |
+| BD | ACHT + NEUN (MIX) | Tune, Decay, Attack, Tone, Drive |
+| SD | ACHT + NEUN (MIX) | Tune, Decay, Snappy, Tone, Snap Decay |
+| LT, HT | ACHT + NEUN (MIX) | Tune, Decay, Bend, Noise, Drive |
+| RS, HC, CH, OH, CC, RC | ACHT or NEUN (MODEL) | Tune, Decay, Tone (HC: Spread) |
 
 Every channel also has its **level fader**, and - on C1 ... C6 for the selected channel, or all at once in **STUDIO** -
 its filter (cutoff, resonance), compressor, pan, reverb and delay sends, **OFFSIDE** (its timing pushed early or late)
@@ -37,8 +37,8 @@ and mute. The closed hat chokes the open one.
 
 ## The sequencer
 
-The TR way: pick a channel with its key, then the 16 step keys switch its steps (**TR-REC**). **INST PLAY** turns
-the step keys into drum pads, **INST REC** records what you play (or MIDI) into the pattern.
+Pick a channel with its key, then the 16 step keys switch its steps (**STEP REC**). **PAD PLAY** turns
+the step keys into drum pads, **PAD REC** records what you play (or MIDI) into the pattern.
 
 - **A ... H**: eight variations. **CHAIN** + A ... H: a row of them, played in turn.
 - **STEP** (ACCENT): the accent lane. **LAST**: a channel's length (polymeters: a 7-step rim over 16).

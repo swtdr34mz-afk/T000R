@@ -23,7 +23,7 @@ const int FILL_BARS[NFILL] = {0, 2, 4, 8, 16};
 namespace
 {
 const char *const C_OFFON[] = {"OFF", "ON"};
-const char *const C_MODEL[] = {"808", "909"};
+const char *const C_MODEL[] = {"ACHT", "NEUN"};
 const char *const C_FILL[] = {"OFF", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
 
 const char *const CTRL[NTR][3] = {
@@ -90,7 +90,7 @@ struct Table {
             if (isLayer(t)) {
                 add(TP_CTRL2, "ctrl2", CTRL[t][1], CTRL[t][1], t == T_BD ? 0.45f : 0.5f, K_PCT);
                 add(TP_CTRL3, "ctrl3", CTRL[t][2], CTRL[t][2], t == T_SD ? 0.45f : 0.15f, K_PCT);
-                add(TP_MIX, "mix", "Mix 808/909", "MIX", t == T_SD ? 0.75f : (t == T_BD ? 0.5f : 0.3f), K_BIPOLAR);
+                add(TP_MIX, "mix", "Mix ACHT/NEUN", "MIX", t == T_SD ? 0.75f : (t == T_BD ? 0.5f : 0.3f), K_BIPOLAR);
             } else {
                 add(TP_MODEL, "model", "Model", "MODEL", DEF_MODEL[t], K_CHOICE, 2, C_MODEL);
             }
@@ -209,7 +209,7 @@ void paramText(int p, float v, char *out, int n)
     case K_BIPOLAR: {
         /* (the layer's MIX: 808 - both - 909) */
         int a = (int)std::lround((1.0f - v) * 100.0f), b = (int)std::lround(v * 100.0f);
-        std::snprintf(out, (size_t)n, "808 %d / 909 %d", a, b);
+        std::snprintf(out, (size_t)n, "ACHT %d / NEUN %d", a, b);
         return;
     }
     case K_PCT:

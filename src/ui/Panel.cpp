@@ -511,7 +511,7 @@ struct Panel::Studio : juce::Component
     static constexpr int NC = 15;
     const int COLP[NC] = {TP_MODEL, TP_TUNE, TP_DECAY, TP_CTRL1, TP_CTRL2, TP_CTRL3, TP_LEVEL, TP_CUTOFF, TP_RESO,
                           TP_COMP, TP_PAN, TP_REV, TP_DLY, TP_OFFSIDE, TP_MUTE};
-    const char *const COLN[NC] = {"808/909", "TUNE", "DECAY", "CTRL 1", "CTRL 2", "CTRL 3", "LEVEL", "CUTOFF", "RESO",
+    const char *const COLN[NC] = {"MODEL", "TUNE", "DECAY", "CTRL 1", "CTRL 2", "CTRL 3", "LEVEL", "CUTOFF", "RESO",
                                   "COMP", "PAN", "REV", "DLY", "OFFSIDE", "MUTE"};
     std::vector<std::unique_ptr<Knob>> ks;
     juce::Rectangle<float> area;
@@ -712,9 +712,9 @@ void Panel::build()
         buttons.push_back(b);
         return b;
     };
-    modeBtn(519, 538, "TR-REC", [this] { return mode == M_STEP; }, [this] { mode = M_STEP; message("TR-REC", "KEYS: STEPS"); }, BLOOD_LIT);
-    modeBtn(594, 538, "INST\nPLAY", [this] { return mode == M_PLAY; }, [this] { mode = M_PLAY; edit = E_NONE; message("INST PLAY", "KEYS: DRUMS"); }, TOXIC);
-    modeBtn(519, 590, "INST\nREC", [this] { return proc.instRec.load(); }, [this] { proc.instRec = !proc.instRec.load(); message("INST REC", proc.instRec.load() ? "ON" : "OFF"); }, BLOOD_LIT);
+    modeBtn(519, 538, "STEP\nREC", [this] { return mode == M_STEP; }, [this] { mode = M_STEP; message("STEP REC", "KEYS: STEPS"); }, BLOOD_LIT);
+    modeBtn(594, 538, "PAD\nPLAY", [this] { return mode == M_PLAY; }, [this] { mode = M_PLAY; edit = E_NONE; message("PAD PLAY", "KEYS: DRUMS"); }, TOXIC);
+    modeBtn(519, 590, "PAD\nREC", [this] { return proc.instRec.load(); }, [this] { proc.instRec = !proc.instRec.load(); message("PAD REC", proc.instRec.load() ? "ON" : "OFF"); }, BLOOD_LIT);
     auto editBtn = [&](float x, float y, const juce::String &txt, Edit e, const char *what) {
         modeBtn(x, y, txt, [this, e] { return edit == e; }, [this, e, what] {
             edit = edit == e ? E_NONE : e;
@@ -810,7 +810,7 @@ void Panel::build()
     }
     modeBtn(RCOL[0], 712, juce::String::fromUTF8("\xe2\x97\x80"), [] { return false; }, [this] { trackKey((proc.selTrack.load() + NTR - 1) % NTR); });
     modeBtn(RCOL[1], 712, juce::String::fromUTF8("\xe2\x96\xb6"), [] { return false; }, [this] { trackKey((proc.selTrack.load() + 1) % NTR); });
-    modeBtn(RCOL[2], 712, "808\n909", [this] {
+    modeBtn(RCOL[2], 712, "ACHT\nNEUN", [this] {
         int t = proc.selTrack.load();
         return isLayer(t) ? proc.value(pidx(t, TP_MIX)) > 0.5f : proc.value(pidx(t, TP_MODEL)) >= 0.5f;
     }, [this] {
@@ -1015,7 +1015,7 @@ void Panel::trackKey(int t)
             }
     if (studio)
         studio->repaint();
-    message(TR_NAME[t], isLayer(t) ? "808 + 909 LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "909 MODEL" : "808 MODEL"));
+    message(TR_NAME[t], isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL"));
 }
 
 void Panel::varKey(int v)
@@ -1217,7 +1217,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         juce::Graphics g(ink);
         g.addTransform(juce::AffineTransform::translation(-area.getX(), -area.getY()).scaled(sc));
         /* the header: the name, the logo */
-        text(g, "TEN-CHANNEL ANALOG RHYTHM UNIT  -  MODEL 1010", X(497) + 150.0f, Y(424), 11.5f, ICE, true, 360.0f);
+        text(g, "TEN-CHANNEL ANALOG RHYTHM UNIT", X(497) + 150.0f, Y(424), 11.5f, ICE, true, 360.0f);
         text(g, "RHYTHM  STRIKER", X(1300), Y(428), 14.0f, ICE, true, 200.0f);
         drawLogo(g, X(1444), Y(418), 36.0f);
         /* the effects' names and lines */
@@ -1258,8 +1258,8 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
                     label(g, A[r], c1, Y(ROW[r]) + KD * 0.5f + 10.0f, 10.0f, 60.0f);
                     label(g, ctrlName(t, r), c2, Y(ROW[r]) + KD * 0.5f + 10.0f, ctrlName(t, r)[0] != 0 && std::strlen(ctrlName(t, r)) > 6 ? 9.0f : 10.0f, 68.0f);
                 }
-                text(g, "808", c1 - 16.0f, Y(ROW[2]) - KD * 0.5f - 3.0f, 8.0f, NIGHT_SOFT, true, 30.0f);
-                text(g, "909", c1 + 16.0f, Y(ROW[2]) - KD * 0.5f - 3.0f, 8.0f, NIGHT_SOFT, true, 30.0f);
+                text(g, "ACHT", c1 - 16.0f, Y(ROW[2]) - KD * 0.5f - 3.0f, 8.0f, NIGHT_SOFT, true, 30.0f);
+                text(g, "NEUN", c1 + 16.0f, Y(ROW[2]) - KD * 0.5f - 3.0f, 8.0f, NIGHT_SOFT, true, 30.0f);
             } else {
                 const char *A[3] = {"TUNE", "DECAY", ctrlName(t, 0)};
                 for (int r = 0; r < 3; ++r)
@@ -1339,7 +1339,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             if (s < NTR)
                 text(g, TR_SHORT[s], x, Y(1010), 9.5f, ICE_SOFT, true, 40.0f);
         }
-        text(g, "INST PLAY:", X(STEP_X0) - 56.0f, Y(1010), 9.0f, ICE_SOFT, true, 80.0f);
+        text(g, "PAD PLAY:", X(STEP_X0) - 56.0f, Y(1010), 9.0f, ICE_SOFT, true, 80.0f);
         text(g, "KICK OFF / TIME OUT", (X(504) + X(553)) * 0.5f, Y(947), 9.0f, ICE, true, 140.0f);
         text(g, "STEP SEQUENCER", X(1100) + 110.0f, Y(1010), 9.5f, ICE_SOFT, true, 160.0f);
         /* the maker */
