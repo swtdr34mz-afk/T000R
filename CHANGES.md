@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.3.1
+Larger print on the whole panel and in the studio view, easier to read on 1080p screens; long names are squeezed a little instead of cut off.
+
 ## 0.3.0
 New: PHONE REMOTE. Click PHONE in the top bar, switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets KICK OFF / TIME OUT, the variations A-H, FILL IN, swing, accent, tempo, MORPH, a mute and a fader for every channel, the analog and master FX, reverb, delay, volume and the presets - nothing to install. Windows may ask once about network access: allow it for private networks.
 New: your own phone page: tap EDIT on the phone to choose what is on it - hide controls, add any other control of T000R!, move and rename them, pick knob, fader or list and make your own tabs. Saved on this computer; DEFAULT brings the original page back.
