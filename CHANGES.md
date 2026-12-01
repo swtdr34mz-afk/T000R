@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.3.0
+New: PHONE REMOTE. Click PHONE in the top bar, switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets KICK OFF / TIME OUT, the variations A-H, FILL IN, swing, accent, tempo, MORPH, a mute and a fader for every channel, the analog and master FX, reverb, delay, volume and the presets - nothing to install. Windows may ask once about network access: allow it for private networks.
+New: your own phone page: tap EDIT on the phone to choose what is on it - hide controls, add any other control of T000R!, move and rename them, pick knob, fader or list and make your own tabs. Saved on this computer; DEFAULT brings the original page back.
+
 ## 0.2.0
 The sound, much closer to the real machines. Every circuit was measured against recordings of a real TR-808 and a real TR-909 (the pitch and how it sweeps, the decay, the spectrum octave by octave) and rebuilt until it matches; on average the spectra now lie about 3 dB from the originals (before: almost 9).
 - 808 kick: rung like the bridged-T it is (58 Hz falling to 50), its real decay range, TONE opening the click as on the original

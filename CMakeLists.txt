@@ -74,9 +74,10 @@ set(TOOR_SOURCES
     src/ui/Render.cpp
     dsp/Engine.cpp
     dsp/Params.cpp
-    dsp/Presets.cpp)
+    dsp/Presets.cpp
+    swtd-remote/SwtdRemote.cpp)
 target_sources(Toor PRIVATE ${TOOR_SOURCES})
-target_include_directories(Toor PRIVATE dsp src)
+target_include_directories(Toor PRIVATE dsp src swtd-remote)
 
 target_compile_definitions(Toor PUBLIC
     JUCE_WEB_BROWSER=0
@@ -101,7 +102,7 @@ option(TOOR_SNAPSHOT "build ToorShot, the editor's picture" OFF)
 if(TOOR_SNAPSHOT)
     juce_add_console_app(ToorShot PRODUCT_NAME "ToorShot")
     target_sources(ToorShot PRIVATE tools/snapshot.cpp ${TOOR_SOURCES})
-    target_include_directories(ToorShot PRIVATE dsp src)
+    target_include_directories(ToorShot PRIVATE dsp src swtd-remote)
     target_compile_definitions(ToorShot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(ToorShot PRIVATE ToorData juce::juce_audio_utils juce::juce_recommended_config_flags)
@@ -112,7 +113,7 @@ option(TOOR_FILM "build ToorFilm, the demo's frames and sound" OFF)
 if(TOOR_FILM)
     juce_add_console_app(ToorFilm PRODUCT_NAME "ToorFilm")
     target_sources(ToorFilm PRIVATE tools/film.cpp ${TOOR_SOURCES})
-    target_include_directories(ToorFilm PRIVATE dsp src)
+    target_include_directories(ToorFilm PRIVATE dsp src swtd-remote)
     target_compile_definitions(ToorFilm PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(ToorFilm PRIVATE ToorData juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)

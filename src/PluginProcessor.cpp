@@ -69,6 +69,52 @@ ToorProcessor::ToorProcessor()
     applyPreset(v, patternOf(0));
     presetLoaded = v;
     presetPattern = patternOf(0);
+    setupRemote();
+}
+
+/* the phone remote: what a phone on the Wi-Fi gets (the presets are the host's programs: the phone's < >) */
+void ToorProcessor::setupRemote()
+{
+    using K = swtd::remote::Kind;
+    auto id = [](int p) { return juce::String(tr::params()[(size_t)p].id); };
+    remote.addValue("play", "Kick Off", "PERFORM", K::toggle, [this] { return playing() ? 1.0f : 0.0f; },
+                    [this](float v) { setInternalPlay(v >= 0.5f); }, [this] { return juce::String(playing() ? "TIME OUT" : "KICK OFF"); });
+    juce::StringArray vars;
+    for (int i = 0; i < NVAR; ++i)
+        vars.add(juce::String::charToString((juce::juce_wchar)('A' + i)));
+    remote.addValue("variation", "Variation", "PERFORM", K::choice, [this] { return (float)curVar.load() / (float)(NVAR - 1); },
+                    [this](float v) {
+                        curVar = juce::jlimit(0, NVAR - 1, (int)std::lround(v * (float)(NVAR - 1)));
+                        /* (one variation chosen: it plays alone, as on the panel) */
+                        auto p = pattern();
+                        p.chain = (uint8_t)(1u << curVar.load());
+                        setPattern(p);
+                    },
+                    [this] { return juce::String::charToString((juce::juce_wchar)('A' + curVar.load())); }, vars);
+    remote.addAction("fill", "Fill In", "PERFORM", [this] { fillOnce = true; }, K::pad);
+    remote.setLitGetter("fill", [this] { return fillOnce.load() || inFill.load(); });
+    remote.addParam(id(gidx(G_SWING)), "Swing", "PERFORM");
+    remote.addParam(id(gidx(G_ACCENT)), "Accent", "PERFORM");
+    remote.addParam(id(gidx(G_TEMPO)), "Tempo", "PERFORM");
+    remote.addParam(id(gidx(G_MORPH)), "Morph", "PERFORM", K::hfader);
+    for (int t = 0; t < NTR; ++t)
+        remote.addParam(id(pidx(t, TP_MUTE)), TR_SHORT[t], "MUTES", K::toggle);
+    for (int t = 0; t < NTR; ++t)
+        remote.addParam(id(pidx(t, TP_LEVEL)), TR_SHORT[t], "LEVELS", K::fader);
+    remote.addParam(id(gidx(G_AFX_ON)), "Analog FX", "MASTER", K::toggle);
+    remote.addParam(id(gidx(G_AFX_FILTER)), "Filter", "MASTER");
+    remote.addParam(id(gidx(G_AFX_DRIVE)), "Drive", "MASTER");
+    remote.addParam(id(gidx(G_MFX_ON)), "Master FX", "MASTER", K::toggle);
+    remote.addParam(id(gidx(G_MFX_TYPE)), "FX Type", "MASTER", K::choice);
+    remote.addParam(id(gidx(G_REV_LEVEL)), "Reverb", "MASTER");
+    remote.addParam(id(gidx(G_DLY_LEVEL)), "Delay", "MASTER");
+    remote.addParam(id(gidx(G_VOLUME)), "Volume", "MASTER");
+    remote.setStatusGetter([this] {
+        return getProgramName(getCurrentProgram()) + " - " + juce::String(bpmNow.load(), 1) + " BPM - VAR " +
+               juce::String::charToString((juce::juce_wchar)('A' + curVar.load())) + (playing() ? " - PLAYING" : "") +
+               (score.load() > 0 ? " - GOALS " + juce::String(score.load()) : "");
+    });
+    remote.start();
 }
 
 void ToorProcessor::setValue(int p, float v)
