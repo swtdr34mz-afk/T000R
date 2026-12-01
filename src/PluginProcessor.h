@@ -12,6 +12,22 @@
 #include <atomic>
 #include "Engine.h"
 
+/* the clock the panel's lights and the scoreboard go by: the computer's, or (for the film tool, which draws slower
+ * than real time) a clock of its own */
+namespace toorclock
+{
+inline std::atomic<juce::int64> &fixed()
+{
+    static std::atomic<juce::int64> v{-1};
+    return v;
+}
+inline juce::uint32 now()
+{
+    auto f = fixed().load();
+    return f >= 0 ? (juce::uint32)f : juce::Time::getMillisecondCounter();
+}
+} // namespace toorclock
+
 class ToorProcessor : public juce::AudioProcessor
 {
 public:

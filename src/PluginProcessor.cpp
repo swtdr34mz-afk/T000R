@@ -438,7 +438,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
     goalAt.store(e.goalAt.load());
     inFill.store(e.inFill.load());
     auto f = e.flash.exchange(0);
-    auto now = juce::Time::getMillisecondCounter();
+    auto now = toorclock::now();
     for (int i = 0; i < NTR; ++i) {
         if (f & (1u << i))
             flashUntil[i] = now + 90;

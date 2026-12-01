@@ -53,12 +53,16 @@ static int onsets(const std::vector<float> &x, float sr)
 {
     int n = 0, hold = 0;
     float env = 0.0f;
+    bool armed = true;       /* (it was quiet: the next rise is a hit, however softly it starts) */
     for (size_t i = 0; i < x.size(); ++i) {
         float a = std::fabs(x[i]);
         if (hold > 0)
             --hold;
-        if (a > 0.05f && env < 0.01f && hold == 0) {
+        if (env < 0.01f)
+            armed = true;
+        if (a > 0.05f && armed && hold == 0) {
             ++n;
+            armed = false;
             hold = (int)(sr * 0.03f);
         }
         env = std::max(a, env * 0.995f);

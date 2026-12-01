@@ -660,8 +660,8 @@ void Panel::build()
         k->tip = "CHANNEL SELECT";
         k->lit = [this, t] {
             if (proc.value(pidx(t, TP_MUTE)) >= 0.5f)
-                return (juce::Time::getMillisecondCounter() / 300u) % 2u ? 0.9f : 0.25f;
-            if (juce::Time::getMillisecondCounter() < proc.flashUntil[t].load())
+                return (toorclock::now() / 300u) % 2u ? 0.9f : 0.25f;
+            if (toorclock::now() < proc.flashUntil[t].load())
                 return 1.0f;
             return proc.selTrack.load() == t ? 0.75f : 0.0f;
         };
@@ -739,9 +739,9 @@ void Panel::build()
             auto p = proc.pattern();
             bool playingThis = proc.playing() && proc.varNow.load() == v;
             if (v == proc.curVar.load())
-                return playingThis && (juce::Time::getMillisecondCounter() / 250u) % 2u ? 0.55f : 1.0f;
+                return playingThis && (toorclock::now() / 250u) % 2u ? 0.55f : 1.0f;
             if (p.chain & (1u << v))
-                return playingThis && (juce::Time::getMillisecondCounter() / 250u) % 2u ? 0.3f : 0.6f;
+                return playingThis && (toorclock::now() / 250u) % 2u ? 0.3f : 0.6f;
             return p.v[v].empty() ? 0.0f : 0.15f;
         };
         b->litColour = [this, v] { return v == proc.curVar.load() ? BLOOD_LIT : TOXIC; };
@@ -809,7 +809,7 @@ void Panel::build()
         repaint();
     }, TOXIC);
     modeBtn(RCOL[0], 752, "TAP", [] { return false; }, [this] {
-        auto now = juce::Time::getMillisecondCounter();
+        auto now = toorclock::now();
         double dt = (double)(now - tapLast) / 1000.0;
         tapLast = now;
         if (dt > 0.2 && dt < 2.0) {
@@ -855,7 +855,7 @@ void Panel::build()
             const int t = proc.selTrack.load();
             const int now = proc.playing() && proc.varNow.load() == proc.curVar.load() ? proc.stepNow.load() : -1;
             if (mode == M_PLAY)
-                return s < NTR && juce::Time::getMillisecondCounter() < proc.flashUntil[s].load() ? 1.0f : (s < NTR ? 0.12f : 0.0f);
+                return s < NTR && toorclock::now() < proc.flashUntil[s].load() ? 1.0f : (s < NTR ? 0.12f : 0.0f);
             float l = 0.0f;
             switch (edit) {
             case E_ACCENT: l = v.accent[s] ? 0.9f : 0.0f; break;
@@ -916,7 +916,7 @@ void Panel::stepKey(int s, const juce::ModifierKeys &mods)
     if (mode == M_PLAY) {
         if (s < NTR) {
             proc.hit(s, mods.isShiftDown() ? 1.0f : 0.85f);
-            proc.flashUntil[s] = juce::Time::getMillisecondCounter() + 90;
+            proc.flashUntil[s] = toorclock::now() + 90;
         }
         return;
     }
@@ -1023,14 +1023,14 @@ void Panel::varKey(int v)
 void Panel::touched(int param)
 {
     lastTouch = param;
-    lastTouchAt = juce::Time::getMillisecondCounter();
+    lastTouchAt = toorclock::now();
 }
 
 void Panel::message(const juce::String &a, const juce::String &b)
 {
     msgA = a;
     msgB = b;
-    msgUntil = juce::Time::getMillisecondCounter() + 1800;
+    msgUntil = toorclock::now() + 1800;
 }
 
 void Panel::poll()
@@ -1047,7 +1047,7 @@ void Panel::poll()
             c->setVisible(!proc.studio.load());
     }
     /* the scoreboard: the variation and the tempo; what was touched last (or the last message); the score */
-    const auto now = juce::Time::getMillisecondCounter();
+    const auto now = toorclock::now();
     const int var = proc.playing() ? proc.varNow.load() : proc.curVar.load();
     juce::String l1 = juce::String::charToString((juce::juce_wchar)('A' + var)) + juce::String(proc.selTrack.load() + 1).paddedLeft('0', 2).substring(1) + " " +
                       juce::String(proc.bpmNow.load(), 1) + "BPM";
