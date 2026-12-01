@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 #include "PluginProcessor.h"
+#include <cstring>
 #include "PluginEditor.h"
 
 using namespace tr;
@@ -400,15 +401,22 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
     /* the outputs: the mix, and the channels whose own output is on */
     float *L = buffer.getWritePointer(0);
     float *R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+    /* (the channels' own outputs are written into our own memory first, and copied out at the end: some hosts hand
+     * over unused outputs that share memory with others, or with the mix) */
     float *outs[2 * NTR] = {};
+    float *hostOut[2 * NTR] = {};
     bool anyOut = false;
+    if ((int)outScratch.size() < 2 * NTR * n)
+        outScratch.assign((size_t)(2 * NTR * n), 0.0f);
     for (int tr_ = 0; tr_ < NTR; ++tr_) {
         auto *bus = getBus(false, 1 + tr_);
         if (bus != nullptr && bus->isEnabled() && bus->getNumberOfChannels() == 2) {
             int ch0 = getChannelIndexInProcessBlockBuffer(false, 1 + tr_, 0);
-            if (ch0 + 1 < buffer.getNumChannels()) {
-                outs[2 * tr_] = buffer.getWritePointer(ch0);
-                outs[2 * tr_ + 1] = buffer.getWritePointer(ch0 + 1);
+            if (ch0 >= 2 && ch0 + 1 < buffer.getNumChannels()) {
+                for (int c = 0; c < 2; ++c) {
+                    hostOut[2 * tr_ + c] = buffer.getWritePointer(ch0 + c);
+                    outs[2 * tr_ + c] = outScratch.data() + (size_t)((2 * tr_ + c) * n);
+                }
                 anyOut = true;
             }
         }
@@ -428,6 +436,9 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
             }
         }
     }
+    /* (a channel stays in the mix and its own output gets a copy: many hosts - Logic and every AU host, Bitwig - count
+     * all outputs as on, routed or not, and the channels would vanish from the mix) */
+    e.outsAlsoMix = true;
     e.curVar = curVar.load();
     if (fillOnce.exchange(false))
         e.fillOnce = true;
@@ -471,6 +482,9 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         handleMidi(meta.getMessage(), t.playing);
     }
     seg(at, n);
+    for (int i = 0; i < 2 * NTR; ++i)
+        if (hostOut[i] != nullptr && hostOut[i] != L && hostOut[i] != R)
+            std::memcpy(hostOut[i], outs[i], sizeof(float) * (size_t)n);
     if (t.playing && !hostPlay)
         internalPpq += n * spb;
     if (R == nullptr && buffer.getNumChannels() < 2) {

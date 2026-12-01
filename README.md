@@ -55,7 +55,8 @@ ACCENT level; REVERB and DELAY (synced) sends; **MASTER FX** (isolator, crusher,
 **TYPE** under its ON); **ANALOG FX** (a filter: left low-pass, right high-pass; drive). **STORE MORPH** keeps the sound
 as it is; the **MORPH** fader then blends the knobs into it.
 
-Ten separate stereo outputs (BD Out ... RC Out): switch them on in the DAW and that channel leaves the mix.
+Ten separate stereo outputs (BD Out ... RC Out): each carries a copy of its channel, for its own effects in the DAW; the
+mix keeps every channel (many hosts count all outputs as on, used or not).
 MIDI: the General MIDI drum notes (36 BD, 38 SD, 41 LT, 45 HT, 37 RS, 39 HC, 42 CH, 46 OH, 49 CC, 51 RC); CC 74 moves
 the analog filter around its knob. A right click on a knob or fader: the DAW's menu (MIDI learn, automation).
 

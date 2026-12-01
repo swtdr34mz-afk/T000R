@@ -99,6 +99,8 @@ public:
     std::vector<float> morphTarget;
     bool morphSet = false;
     float ccFilter = 0.0f;       /* MIDI CC 74: pushes the analog filter around its knob (-1..1) */
+    /* a channel with its own output stays in the mix too (most hosts can't say whether an output is really used) */
+    bool outsAlsoMix = false;
     uint32_t unitSeed = 0;       /* this unit's parts (set before prepare): the circuits' own tolerances */
 
     /* what the panel shows */

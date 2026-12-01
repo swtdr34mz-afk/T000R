@@ -818,6 +818,10 @@ void Engine::render(float *L, float *R, int n, float *const *out)
             if (out != nullptr && out[2 * t] != nullptr) {
                 out[2 * t][i] = l;
                 out[2 * t + 1][i] = r;
+                if (outsAlsoMix) {
+                    ml += l;
+                    mr += r;
+                }
             } else {
                 ml += l;
                 mr += r;

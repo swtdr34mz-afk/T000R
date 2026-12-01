@@ -116,6 +116,7 @@ private:
     double internalPpq = 0.0;
     bool engineWasInternal = false;
     double ppqNow = 0.0;
+    std::vector<float> outScratch;     /* (the channels' own outputs, before they go to the host) */
 
     struct UserPreset {
         juce::String name;
