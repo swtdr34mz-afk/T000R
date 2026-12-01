@@ -4,6 +4,10 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.4.0
+<!-- no-announce -->
+- New names on the panel, same sounds: the two circuit models are ACHT and NEUN, the step modes STEP REC, PAD PLAY and PAD REC.
+
 ## 0.3.1
 Fixed: in some hosts only the reverb and delay came out (Logic and the other Audio Unit hosts), or only the clap (Bitwig on the Mac): those hosts count all of T000R!'s extra outputs as on, routed or not, and the channels had left the mix for them. Now every channel always stays in the mix; its own output (BD Out ... RC Out) carries a copy. Thanks to Moonscientistco and silicon1138 for the reports
 The extra outputs are written safely even when a host hands over outputs that share memory

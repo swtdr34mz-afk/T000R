@@ -51,10 +51,10 @@ SHOTS = [
 ]
 # the ten functions: (beat from, to, number, big, small)
 WORDS = [
-    (8.25, 15.8, "01", "808 + 909 IN ONE LAYER", "MIX blends both circuits on kick, snare and toms"),
+    (8.25, 15.8, "01", "TWO CIRCUITS IN ONE LAYER", "MIX blends both circuits on kick, snare and toms"),
     (16.2, 19.8, "02", "TUNE  ·  DECAY  ·  TONE", "every voice shaped live"),
     (20.2, 23.8, "03", "SELECTED CHANNEL", "filter, resonance, comp, pan, reverb and delay sends"),
-    (24.2, 27.8, "04", "TR-REC STEP SEQUENCER", "16 steps, 8 variations, chains, accents"),
+    (24.2, 27.8, "04", "STEP REC SEQUENCER", "16 steps, 8 variations, chains, accents"),
     (28.2, 31.8, "05", "SUB STEPS", "HAT TRICK: 2, 3 or 4 hits inside one step"),
     (32.2, 35.8, "06", "SWING + NUDGE", "OFFSIDE pushes single hits early or late"),
     (36.2, 39.8, "07", "STEP PROBABILITY", "25 / 50 / 75 / 100 % for every step"),
@@ -63,8 +63,8 @@ WORDS = [
     (48.2, 55.8, "10", "MORPH", "glide the whole kit into a second sound"),
     (56.2, 59.8, "+", "STOPPAGE TIME", "a fill on demand - and the goal after it"),
 ]
-GROOVES = [(0, 8, "909 TECHNO"), (8, 16, "808 ELECTRO"), (16, 24, "909 HOUSE"), (24, 32, "808 TRAP HATS"),
-           (32, 40, "2-STEP GARAGE"), (40, 48, "ITALO DISCO"), (48, 56, "808 BREAKBEAT"), (56, 60, "909 TECHNO")]
+GROOVES = [(0, 8, "TECHNO"), (8, 16, "ELECTRO"), (16, 24, "HOUSE"), (24, 32, "TRAP HATS"),
+           (32, 40, "2-STEP GARAGE"), (40, 48, "ITALO DISCO"), (48, 56, "BREAKBEAT"), (56, 60, "TECHNO")]
 
 def ease(t):
     t = max(0.0, min(1.0, t))
@@ -170,7 +170,7 @@ def title(img, d, beat):
     d.text((x, y), s, font=f, fill=(255, 255, 255, int(255 * a)), features=["zero"])
     d.rectangle((x, y + 250, x + tw * ease((beat - 0.4) / 1.2), y + 262), fill=RED + (int(255 * a),))
     for k, (line, fs, col) in enumerate([("FREE TEN-CHANNEL DRUM MACHINE PLUGIN", fsub[44], (255, 255, 255)),
-                                         ("808 + 909 IN EVERY LAYER  ·  VST3  ·  AU  ·  LV2", fsub[32], ICE)]):
+                                         ("TWO CIRCUITS IN EVERY LAYER  ·  VST3  ·  AU  ·  LV2", fsub[32], ICE)]):
         aa = a * ease((beat - 1.0 - 0.3 * k) / 0.4)
         lw = d.textlength(line, font=fs)
         d.text(((W - lw) / 2, y + 296 + 64 * k), line, font=fs, fill=col + (int(255 * aa),))
