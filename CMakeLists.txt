@@ -106,3 +106,14 @@ if(TOOR_SNAPSHOT)
         JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
     target_link_libraries(ToorShot PRIVATE ToorData juce::juce_audio_utils juce::juce_recommended_config_flags)
 endif()
+
+# the demo, filmed by the plugin itself (tools/film.cpp): -DTOOR_FILM=ON
+option(TOOR_FILM "build ToorFilm, the demo's frames and sound" OFF)
+if(TOOR_FILM)
+    juce_add_console_app(ToorFilm PRODUCT_NAME "ToorFilm")
+    target_sources(ToorFilm PRIVATE tools/film.cpp ${TOOR_SOURCES})
+    target_include_directories(ToorFilm PRIVATE dsp src)
+    target_compile_definitions(ToorFilm PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1
+        JucePlugin_Build_Standalone=0 JUCE_ALSA=0 JUCE_JACK=0 JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0)
+    target_link_libraries(ToorFilm PRIVATE ToorData juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)
+endif()

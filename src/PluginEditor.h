@@ -28,6 +28,7 @@ public:
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     std::function<void(float)> onSize;           /* A- / A+ */
+    void poll() { timerCallback(); }
 
 private:
     enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_SMALLER, B_BIGGER, NB };
@@ -49,6 +50,7 @@ public:
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a12)); }
     void resized() override;
     trui::Panel &getPanel() { return panel; }
+    trui::Bar &getBar() { return bar; }
     szoom::Driver &getZoom() { return *zoom; }
 
 private:

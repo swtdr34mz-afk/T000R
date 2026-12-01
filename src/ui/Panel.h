@@ -46,6 +46,9 @@ public:
     bool muteMode = false, chainMode = false;
     void touched(int param);                 /* a knob was turned: the display shows it */
     void message(const juce::String &a, const juce::String &b = {});
+    void stepKey(int s, const juce::ModifierKeys &mods);
+    void trackKey(int t);
+    void varKey(int v);
     ToorProcessor &proc;
 
     /* (for the snapshot tool: the geometry checks) */
@@ -74,9 +77,6 @@ private:
     double tapAvg = 0.0;
 
     void build();
-    void stepKey(int s, const juce::ModifierKeys &mods);
-    void trackKey(int t);
-    void varKey(int v);
     juce::Image makeBackground(juce::Rectangle<float> area, float sc);
     void timerCallback() override { poll(); }
 
