@@ -47,6 +47,23 @@ const float METAL[6] = {205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f};
 } // namespace
 
 /* ============================================================================ the voices */
+/* Measured against recordings of the real machines (tools/voicecheck.py): pitch and its sweep, the decay, the
+ * spectrum in octaves, for every circuit at its knobs' middle - see the numbers in the comments. */
+namespace
+{
+/* the BEND-style depth: the original's own amount with the knob at its default (0.4), none at 0, a lot at 1 */
+inline float depthAt(float c, float orig, float most)
+{
+    return c <= 0.4f ? orig * (c / 0.4f) * (c / 0.4f) : orig + (most - orig) * (c - 0.4f) / 0.6f;
+}
+/* a two-pole high-pass / band-pass, by hand (state in s[0], s[1]) */
+inline float hp2(float *s, float x, float hz, float sr) { return svf(s[0], s[1], x, hz, 0.12f, sr).hp; }
+inline float lp2(float *s, float x, float hz, float sr) { return svf(s[0], s[1], x, hz, 0.12f, sr).lp; }
+inline float bp(float *s, float x, float hz, float res, float sr) { return svf(s[0], s[1], x, hz, res, sr).bp; }
+/* a pulse-width square: never exactly 50 % on the real thing */
+inline float pw(double ph, float w) { return (ph - std::floor(ph)) < w ? 1.0f : -1.0f; }
+} // namespace
+
 float Voice::noise()
 {
     rng ^= rng << 13;
@@ -55,22 +72,56 @@ float Voice::noise()
     return (float)(int32_t)rng * (1.0f / 2147483648.0f);
 }
 
+void Voice::prepare(float sampleRate, uint32_t seed)
+{
+    sr = sampleRate;
+    rng = 0x9e3779b9u ^ (seed * 2654435761u) ^ ((uint32_t)track * 40503u + 17u);
+    for (int i = 0; i < 8; ++i)
+        noise();
+    /* the parts of this unit: tune within a few cents, decay and level within a few percent (per circuit) */
+    for (int c = 0; c < 2; ++c) {
+        tolTune[c] = 1.0f + noise() * 0.006f;
+        tolDecay[c] = 1.0f + noise() * 0.05f;
+        tolLevel[c] = 1.0f + noise() * 0.04f;
+    }
+    for (int i = 0; i < 6; ++i) {
+        metalDet[i] = 1.0f + noise() * 0.012f;
+        metalPw[i] = 0.5f + noise() * 0.035f;
+    }
+    for (int i = 0; i < 8; ++i)
+        ph[i] = (double)uni();
+    drift = driftTo = 0.0f;
+    vcaPole = std::exp(-TWO_PI * 18.0f / sr);   /* (the coupling capacitor: 18 Hz) */
+    active = false;
+}
+
 void Voice::trigger(float velocity, float accent)
 {
     /* (what still sounds of the last hit fades out under the new one: no click) */
-    y[15] = active ? y[14] * fade : 0.0f;
+    tail = active ? last * fade : 0.0f;
     t = 0.0f;
     vel = velocity;
     acc = accent;
     active = true;
     fade = 1.0f;
-    for (auto &p : ph)
-        p = 0.0;
-    /* (the metal keeps running: real oscillators do not restart) */
-    for (int i = 0; i < 14; ++i)
+    /* no two hits alike: a hair of pitch, length and loudness */
+    hitTune = 1.0f + noise() * 0.0025f;
+    hitDecay = 1.0f + noise() * 0.03f;
+    hitLevel = 1.0f + noise() * 0.035f;
+    const bool metal = track == T_CH || track == T_OH || track == T_CC || track == T_RC;
+    if (!metal) {
+        /* (a membrane starts from rest: its oscillators are started by the hit) */
+        for (auto &p : ph)
+            p = 0.0;
+    } else {
+        /* (the metal's six oscillators run all the time: the hit meets them wherever they are) */
+        for (auto &p : ph)
+            p += (double)uni();
+    }
+    for (int i = 0; i < 4; ++i)
+        clapGap[i] = 1.0f + noise() * 0.12f;
+    for (int i = 0; i < 22; ++i)
         y[i] = 0.0f;
-    for (auto &e : env)
-        e = 0.0f;
 }
 
 float Voice::process(const float *p)
@@ -78,39 +129,64 @@ float Voice::process(const float *p)
     if (!active)
         return 0.0f;
     const float dt = 1.0f / sr;
-    const float k = std::pow(2.0f, tuneSemis(p[TP_TUNE]) / 12.0f);
-    const float ds = decayScale(p[TP_DECAY]) * (1.0f + acc * 0.25f);
+    /* the drift: a slow wander of a few cents, a new aim every so often */
+    if (--driftCnt <= 0) {
+        driftCnt = (int)(sr * 0.25f);
+        driftTo = driftTo * 0.85f + noise() * 0.0012f;
+    }
+    drift += (driftTo - drift) * 2e-5f;
+    const float kk = std::pow(2.0f, tuneSemis(p[TP_TUNE]) / 12.0f) * hitTune * (1.0f + drift);
+    const float dk = decayScale(p[TP_DECAY]) * hitDecay * (1.0f + acc * 0.2f);
+    const float k8 = kk * tolTune[0], k9 = kk * tolTune[1];
+    const float ds8 = dk * tolDecay[0], ds9 = dk * tolDecay[1];
     const float c1 = p[TP_CTRL1], c2 = p[TP_CTRL2], c3 = p[TP_CTRL3];
     const float mix = p[TP_MIX];
-    const float a808 = std::cos(mix * PI * 0.5f), a909 = std::sin(mix * PI * 0.5f);
+    const bool layer = isLayer(track);
     const bool m909 = p[TP_MODEL] >= 0.5f;
+    float a808 = layer ? std::cos(mix * PI * 0.5f) : (m909 ? 0.0f : 1.0f);
+    float a909 = layer ? std::sin(mix * PI * 0.5f) : (m909 ? 1.0f : 0.0f);
+    /* (each circuit's level, so the kit sits as before: dB) */
+    static const float G808[NTR] = {1.000f, 1.084f, 1.122f, 1.216f, 1.202f, 0.871f, 0.861f, 1.288f, 1.396f, 1.189f};
+    static const float G909[NTR] = {1.161f, 1.202f, 1.175f, 1.202f, 1.189f, 1.084f, 0.832f, 1.023f, 1.462f, 1.059f};
+    a808 *= tolLevel[0] * G808[track];
+    a909 *= tolLevel[1] * G909[track];
     float out = 0.0f, ampMax = 0.0f;
 
     switch (track) {
     case T_BD: {
-        /* 808: a bridged-T resonator rung by a pulse - a sine that drops a little in pitch, the click through TONE's
-         * low-pass. 909: a triangle core bent towards a sine, swept down hard, with its noise-and-pulse attack. */
         float o = 0.0f;
         if (a808 > 0.01f) {
-            float f = 49.0f * k * (1.0f + 0.55f * std::exp(-t * 55.0f));
+            /* 808: the bridged-T rung by a 1 ms pulse. Measured: 58 Hz at 5 ms, 56 at 20, 52 at 50, 50.5 Hz at rest;
+             * at DECAY's middle -40 dB after ~0.6 s; the second harmonic 13 dB under the fundamental; TONE opens the
+             * pulse's low-pass (2 kHz band from -47 to -33 dB) */
+            float f = 50.5f * k8 * (1.0f + 0.17f * std::exp(-t / 0.045f));
             ph[0] += f * dt;
-            float amp = std::exp(-t / (0.42f * ds));
-            float click = std::exp(-t / 0.0012f) * (0.25f + 0.9f * c1);
-            float cl = onepole(y[0], click, coef(400.0f + 9000.0f * c2 * c2, sr));
-            float body = std::sin(TWO_PI * (float)ph[0]) * amp;
-            o += a808 * (body * 1.05f + cl * 0.8f);
+            float amp = std::exp(-t / (0.19f * std::pow(ds8, 1.55f)));
+            float s = std::cos(TWO_PI * (float)ph[0]) * (t < 0.0008f ? t / 0.0008f : 1.0f);   /* (rung: no DC) */
+            float on = 1.0f - std::exp(-t / 0.002f);
+            float body = (sat(2.0f * s) * (1.0f / 0.964f) + 0.3f * on * (s * s - 0.5f)) * amp;
+            float pulse = t < 0.001f ? std::sin(PI * t / 0.001f) : 0.0f;
+            float lpf = 160.0f + 14000.0f * c2 * c2 * c2;
+            float cl = onepole(y[1], onepole(y[0], pulse, coef(lpf, sr)), coef(lpf * 1.6f, sr));
+            o += a808 * (body + cl * (0.6f + 2.2f * c1));
             ampMax = std::max(ampMax, amp);
         }
         if (a909 > 0.01f) {
-            float sweep = 1.2f + 3.2f * c2;
-            float f = 53.0f * k * (1.0f + sweep * std::exp(-t / 0.016f));
+            /* 909: a triangle core shaped towards a sine, swept from ~200 Hz down to 50 (TONE: the sweep's length,
+             * 8 ms .. 34 ms - the 909's own TUNE); the VCA falls 8 dB in the first 50 ms, then the decay (-40 dB
+             * after 0.1 .. 0.32 s); ATTACK: the click - a short pulse and a breath of noise */
+            float fe = 49.0f * k9, fs = (185.0f + 45.0f * c2) * k9;
+            float f = fe + (fs - fe) * std::exp(-t / (0.006f + 0.018f * c2));
             ph[1] += f * dt;
-            float amp = std::exp(-t / (0.3f * ds)) * (t < 0.0006f ? t / 0.0006f : 1.0f);
-            float core = shapeSine(tri(ph[1] + 0.25)) * amp;
+            float amp = std::exp(-t / (0.062f * ds9)) * (1.0f + 0.45f * std::exp(-t / 0.018f)) * (1.0f / 1.45f);
+            amp *= t < 0.0004f ? t / 0.0004f : 1.0f;
+            float tr = tri(ph[1] + 0.25);
+            float core = (shapeSine(tr) * 0.62f + tr * 0.38f) * amp;
             float nz = noise();
-            float hpN = nz - onepole(y[1], nz, coef(1800.0f, sr));
-            float atk = (hpN * std::exp(-t / 0.005f) * 0.45f + std::exp(-t / 0.0007f) * 0.9f) * c1;
-            o += a909 * (core * 1.1f + atk);
+            float pulse = t < 0.0006f ? 1.0f : 0.0f;
+            float click = lp2(y + 4, pulse * 0.8f + hp2(y + 2, nz, 700.0f, sr) * std::exp(-t / 0.005f) * 0.45f, 2200.0f, sr);
+            float air = hp2(y + 6, nz, 3500.0f, sr) * std::exp(-t / 0.012f) * 0.012f;
+            o += a909 * (core * 1.05f + click * (0.15f + 0.9f * c1) + air);
             ampMax = std::max(ampMax, amp);
         }
         float drv = 1.0f + c3 * c3 * 9.0f;
@@ -118,56 +194,71 @@ float Voice::process(const float *p)
         break;
     }
     case T_SD: {
-        /* 808: two resonators (238 / 476 Hz), TONE between them, the snares (high-passed noise) by SNAPPY. 909: two
-         * swept triangle cores, the noise low- and high-passed (TONE: its brightness). SNAP DEC: the snares' length. */
         float nz = noise();
         float snd = 0.0f;
-        float nDec = (0.05f + 0.32f * c3 * c3) * ds;
         if (a808 > 0.01f) {
-            ph[0] += 238.0f * k * dt;
-            ph[1] += 476.0f * k * dt;
-            float e1 = std::exp(-t / (0.055f * ds)), e2 = std::exp(-t / (0.032f * ds));
-            float body = (1.0f - c2 * 0.7f) * std::sin(TWO_PI * (float)ph[0]) * e1 + (0.35f + c2 * 0.8f) * std::sin(TWO_PI * (float)ph[1]) * e2;
-            float hp = nz - onepole(y[0], nz, coef(1900.0f, sr));
-            float sn = onepole(y[1], hp, coef(9000.0f, sr)) * std::exp(-t / nDec) * (0.15f + 1.3f * c1);
+            /* 808: two resonators, 172 and 339 Hz (TONE: from the low one alone to the high one almost as loud);
+             * -40 dB after 0.13 s; the snares: high-passed noise, brightest around 4 kHz */
+            ph[0] += 172.0f * k8 * (1.0f + 0.03f * std::exp(-t / 0.01f)) * dt;
+            ph[1] += 339.0f * k8 * dt;
+            float e1 = std::exp(-t / (0.024f * ds8)), e2 = std::exp(-t / (0.014f * ds8));
+            const float rise = t < 0.0005f ? t / 0.0005f : 1.0f;
+            float s1 = std::cos(TWO_PI * (float)ph[0]) * rise, s2 = std::cos(TWO_PI * (float)ph[1]) * rise;
+            float on = 1.0f - std::exp(-t / 0.0015f);   /* (the even part eases in: no step at the hit) */
+            float body = (1.0f - 0.7f * c2) * (s1 + 0.25f * on * (s1 * s1 - 0.5f)) * e1 + (0.04f + 1.3f * c2) * (s2 + 0.4f * on * (s2 * s2 - 0.5f)) * e2;
+            float nDec = (0.01f + 0.06f * c3) * ds8;
+            float hp = hp2(y + 0, nz, 1000.0f, sr);
+            float sn = lp2(y + 2, hp, 7500.0f, sr) * std::exp(-t / nDec) * (2.3f * c1);
             snd += a808 * (body * 0.95f + sn);
             ampMax = std::max(ampMax, std::max(e1, std::exp(-t / nDec)));
         }
         if (a909 > 0.01f) {
-            float bend = 1.0f + 0.45f * std::exp(-t / 0.012f);
-            ph[2] += 185.0f * k * bend * dt;
-            ph[3] += 330.0f * k * bend * dt;
-            float e1 = std::exp(-t / (0.07f * ds)), e2 = std::exp(-t / (0.045f * ds));
-            float body = shapeSine(tri(ph[2] + 0.25)) * e1 * 0.85f + shapeSine(tri(ph[3] + 0.25)) * e2 * 0.55f;
-            float lp = onepole(y[2], nz, coef(2500.0f + 11000.0f * c2, sr));
-            float hp = lp - onepole(y[3], lp, coef(450.0f, sr));
-            float sn = hp * std::exp(-t / nDec) * (0.2f + 1.4f * c1);
+            /* 909: two triangle cores (178 Hz and 1.47 times that) bent down in the first ms; the noise brighter
+             * than the 808's (its peak near 8 kHz), TONE: its brightness, SNAP DEC: its length */
+            float bend = 1.0f + 0.22f * std::exp(-t / 0.008f);
+            ph[2] += 178.0f * k9 * bend * dt;
+            ph[3] += 262.0f * k9 * bend * dt;
+            float e1 = std::exp(-t / (0.032f * ds9)), e2 = std::exp(-t / (0.022f * ds9));
+            float body = tri(ph[2] + 0.25) * e1 * 0.9f + tri(ph[3] + 0.25) * e2 * 0.6f;
+            float lp = lp2(y + 6, nz, 6000.0f + 12000.0f * c2, sr);
+            float hp = hp2(y + 8, lp, 1100.0f, sr);
+            float nDec = (0.018f + 0.085f * c3) * ds9;
+            float nEnv = std::exp(-t / nDec) * 0.8f + std::exp(-t / 0.006f) * 0.4f;
+            float sn = hp * nEnv * (0.2f + 1.7f * c1);
             snd += a909 * (body + sn);
-            ampMax = std::max(ampMax, std::max(e1, std::exp(-t / nDec)));
+            ampMax = std::max(ampMax, std::max(e1, nEnv));
         }
         out = soft(snd * (1.0f + acc * 0.35f));
         break;
     }
     case T_LT:
     case T_HT: {
-        /* 808: a sine that bends down a little, a breath of pink noise. 909: a swept triangle core, more noise. */
-        const float base = (track == T_LT ? 92.0f : 168.0f) * k;
+        const bool lo = track == T_LT;
         float nz = noise();
         float o = 0.0f;
         if (a808 > 0.01f) {
-            float f = base * (1.0f + (0.08f + 0.35f * c1) * std::exp(-t / 0.06f));
+            /* 808: a sine at 89 / 187 Hz, a few percent sharp at the start (BEND makes more of it), -40 dB after
+             * 0.4 / 0.2 s, a breath of pink noise on the hit */
+            float f = (lo ? 89.0f : 187.0f) * k8 * (1.0f + depthAt(c1, 0.06f, 0.6f) * std::exp(-t / 0.03f));
             ph[0] += f * dt;
-            float amp = std::exp(-t / ((track == T_LT ? 0.3f : 0.22f) * ds));
-            float pn = onepole(y[0], nz, coef(1200.0f, sr)) * std::exp(-t / 0.02f) * c2 * 0.9f;
-            o += a808 * (std::sin(TWO_PI * (float)ph[0]) * amp + pn);
+            float amp = std::exp(-t / ((lo ? 0.07f : 0.032f) * ds8));
+            float pn = onepole(y[0], nz, coef(1500.0f, sr)) * std::exp(-t / 0.012f) * c2 * c2 * 0.06f;
+            const float sh = lo ? 2.0f : 1.5f;
+            float ring = std::cos(TWO_PI * (float)ph[0]) * (t < 0.0006f ? t / 0.0006f : 1.0f);   /* (a resonator rung by a pulse: no DC) */
+            o += a808 * (sat(sh * ring) / sat(sh) * amp + pn);
             ampMax = std::max(ampMax, amp);
         }
         if (a909 > 0.01f) {
-            float f = base * 1.06f * (1.0f + (0.25f + 1.1f * c1) * std::exp(-t / 0.035f));
+            /* 909: a triangle (its third harmonic 18 dB down), from 1.3 times the pitch down to it in ~40 ms, then
+             * sinking a little further (100 / 145 Hz in the middle); a noise burst on the hit */
+            float base = (lo ? 100.0f : 145.0f) * k9;
+            float f = base * (0.93f + 0.07f * std::exp(-t / 0.35f) + depthAt(c1, 0.32f, 1.4f) * std::exp(-t / 0.04f));
             ph[1] += f * dt;
-            float amp = std::exp(-t / ((track == T_LT ? 0.34f : 0.26f) * ds));
-            float n2 = onepole(y[1], nz, coef(5000.0f, sr)) * std::exp(-t / 0.06f) * c2 * 0.7f;
-            o += a909 * (shapeSine(tri(ph[1] + 0.25)) * amp + n2);
+            ph[2] += f * 0.667f * dt;
+            const float drop = lo ? 0.35f : 0.8f;
+            float amp = std::exp(-t / ((lo ? 0.1f : 0.075f) * ds9)) * (1.0f + drop * std::exp(-t / 0.03f)) / (1.0f + drop);
+            float n2 = lp2(y + 4, bp(y + 2, nz, base * 7.0f, 0.2f, sr), lo ? 4000.0f : 7500.0f, sr) * (std::exp(-t / 0.03f) + 0.3f * amp) * c2 * c2 * 2.2f;
+            o += a909 * ((tri(ph[1]) + std::sin(TWO_PI * (float)ph[2]) * 0.45f) * amp + n2);
             ampMax = std::max(ampMax, amp);
         }
         float drv = 1.0f + c3 * c3 * 7.0f;
@@ -175,122 +266,174 @@ float Voice::process(const float *p)
         break;
     }
     case T_RS: {
-        /* 808: two tiny resonators (495 / 1690 Hz) clipped; 909: three sine bursts and a click, high-passed */
-        float e = std::exp(-t / ((m909 ? 0.022f : 0.012f) * ds));
         float o;
         if (!m909) {
-            ph[0] += 495.0f * k * dt;
-            ph[1] += 1690.0f * k * dt;
-            o = sat((std::sin(TWO_PI * (float)ph[0]) * (1.0f - c1 * 0.6f) + std::sin(TWO_PI * (float)ph[1]) * (0.5f + c1)) * e * 2.2f);
+            /* 808: two tiny resonators (500 Hz, 1.7 kHz) clipped, over in 15 ms */
+            float e = std::exp(-t / (0.003f * ds8));
+            ph[0] += 495.0f * k8 * dt;
+            ph[1] += 1690.0f * k8 * dt;
+            o = sat((std::sin(TWO_PI * (float)ph[0]) * (1.0f - c1 * 0.6f) + std::sin(TWO_PI * (float)ph[1]) * (0.8f + c1)) * e * 5.0f) * 0.8f;
+            o = hp2(y + 0, o, 220.0f, sr);
+            ampMax = e;
         } else {
-            ph[0] += 220.0f * k * dt;
-            ph[1] += 500.0f * k * dt;
-            ph[2] += 1000.0f * k * dt;
-            float nz = noise() * std::exp(-t / 0.0015f);
-            o = (std::sin(TWO_PI * (float)ph[0]) * 0.5f + std::sin(TWO_PI * (float)ph[1]) * 0.8f +
-                 std::sin(TWO_PI * (float)ph[2]) * (0.3f + c1)) * e + nz * 0.6f;
+            /* 909: three short tones and a click, its energy around 250 - 500 Hz, -20 dB after 25 ms */
+            float e = std::exp(-t / (0.0085f * ds9));
+            ph[0] += 250.0f * k9 * dt;
+            ph[1] += 455.0f * k9 * dt;
+            ph[2] += 1020.0f * k9 * dt;
+            float nz = lp2(y + 2, noise(), 7000.0f, sr) * std::exp(-t / 0.003f);
+            o = (std::sin(TWO_PI * (float)ph[0]) * 1.2f + std::sin(TWO_PI * (float)ph[1]) * 0.8f +
+                 std::sin(TWO_PI * (float)ph[2]) * (0.05f + 0.3f * c1)) * e + nz * 0.7f;
+            o = hp2(y + 0, o, 90.0f + 300.0f * c1, sr);
+            ampMax = e;
         }
-        float hp = o - onepole(y[0], o, coef(m909 ? 380.0f + 900.0f * c1 : 180.0f, sr));
-        out = hp * 0.9f * (1.0f + acc * 0.3f);
-        ampMax = e;
+        out = o * 0.9f * (1.0f + acc * 0.3f);
         break;
     }
     case T_HC: {
-        /* noise through a band-pass, struck three times in quick succession, then the room's tail (SPREAD: the
-         * claps' spacing and the tail) */
-        float gap = (m909 ? 0.0105f : 0.0085f) + 0.012f * c1;
-        float tb = std::fmod(t, gap);
-        float burst = t < 3.0f * gap ? std::exp(-tb / 0.0032f) : 0.0f;
-        float tailT = t - 3.0f * gap;
-        float tail = tailT > 0.0f ? std::exp(-tailT / ((m909 ? 0.14f : 0.11f) * ds)) * (0.55f + 0.3f * c1) : 0.0f;
-        float nz = noise();
-        auto b = svf(y[0], y[1], nz, (m909 ? 1250.0f : 1050.0f) * k, 0.55f, sr);
-        float o = b.bp * (burst + tail) * 2.6f;
-        if (m909) {
-            auto b2 = svf(y[2], y[3], nz, 2400.0f * k, 0.3f, sr);
-            o += b2.bp * tail * 0.6f;
+        /* noise through a broad band-pass near 1.1 kHz, struck three times ~10 ms apart (never quite evenly), the
+         * fourth the loud one (it falls 20 dB in 70 ms), then the room's tail ~22 dB down, fading over 0.4 s.
+         * SPREAD: the claps' spacing and the tail */
+        const float sd = m909 ? ds9 : ds8;
+        float gap = (m909 ? 0.0095f : 0.0105f) + 0.01f * (c1 - 0.5f);
+        float o = 0.0f, burst = 0.0f;
+        float at = 0.0f;
+        for (int i = 0; i < 4; ++i) {
+            float tb = t - at;
+            if (tb >= 0.0f)
+                burst += (i < 3 ? std::exp(-tb / 0.0028f) * 0.75f : std::exp(-tb / (0.02f * sd)));
+            at += gap * clapGap[i];
         }
+        float tailT = t - at + gap;
+        float tail = tailT > 0.0f ? std::exp(-tailT / ((m909 ? 0.13f : 0.17f) * sd * (0.6f + 0.8f * c1))) * 0.1f : 0.0f;
+        float nz = hp2(y + 4, noise(), 650.0f, sr);
+        float b1 = bp(y + 0, nz, (m909 ? 1150.0f : 1050.0f) * (m909 ? k9 : k8), 0.62f, sr);
+        float h = bp(y + 2, nz, m909 ? 3400.0f : 3000.0f, 0.25f, sr);
+        o = (b1 * 2.4f + h * (m909 ? 0.7f : 0.55f)) * (burst + tail);
         out = o * (1.0f + acc * 0.3f);
-        ampMax = std::max(burst, tail);
+        ampMax = std::max(burst, tail * 8.0f);
         break;
     }
     case T_CH:
     case T_OH:
     case T_CC:
     case T_RC: {
-        /* the metal: six square waves at odd ratios. 808: through two band-passes (the hats the upper one only).
-         * 909: the metal and noise, high-passed and coarsely quantised (its sound came from 6-bit memories) */
+        /* the metal: six square waves at odd ratios (each a little off, none quite 50 %). 808: through band-passes
+         * and high-passes. 909: its sounds lived in 6-bit memories - the metal and noise quantised before the VCA,
+         * so the grain rides with the sound */
+        const float fk = (m909 ? k9 : k8) * (track == T_RC && m909 ? 1.62f : 1.0f);
         float m = 0.0f;
-        const float fk = track == T_RC && m909 ? 1.62f * k : k;
         for (int i = 0; i < 6; ++i) {
-            ph[i] += METAL[i] * fk * dt;
-            m += sq(ph[i]);
+            ph[i] += METAL[i] * fk * metalDet[i] * dt;
+            if (ph[i] > 1e6)
+                ph[i] -= std::floor(ph[i]);
+            m += pw(ph[i], metalPw[i]);
         }
         m *= (1.0f / 6.0f);
         float nz = noise();
         float o = 0.0f, amp = 0.0f;
         const float tone = c1;
-        /* (two-pole high-passes: the metal's low squares stay out of the hats and cymbals) */
-        auto hp2 = [&](int slot, float x, float hz) { return svf(y[slot], y[slot + 1], x, hz, 0.12f, sr).hp; };
+        const float sd = m909 ? ds9 : ds8;
         if (track == T_CH || track == T_OH) {
-            float dec = (track == T_CH ? 0.042f : 0.38f) * ds;
-            amp = std::exp(-t / dec) * (t < 0.0004f ? t / 0.0004f : 1.0f);
             if (!m909) {
-                auto b = svf(y[0], y[1], m, 7100.0f, 0.55f, sr);
-                float hp = hp2(2, b.bp, 5200.0f + 3000.0f * tone);
-                o = hp * amp * 3.4f;
+                /* 808: CH -40 dB after 75 ms (a short hold, then ~20 ms), OH held long and then cut off;
+                 * the band from 8 to 16 kHz, 4 kHz 13 dB down, 2 kHz 30 */
+                if (track == T_CH)
+                    amp = std::exp(-std::max(0.0f, t - 0.006f) / (0.021f * sd));
+                else {
+                    amp = std::exp(-t / (0.3f * sd));
+                    float cut = 0.33f * sd;
+                    if (t > cut)
+                        amp *= std::exp(-(t - cut) / 0.012f);
+                }
+                float b = bp(y + 0, m, 7600.0f, 0.5f, sr);
+                float h = hp2(y + 2, hp2(y + 4, b, 5600.0f + 2500.0f * (tone - 0.5f), sr), 6000.0f, sr);
+                o = h * amp * 3.6f;
             } else {
-                float src = m * 0.7f + nz * 0.45f;
-                float hp = hp2(2, hp2(4, src, 6800.0f + 3000.0f * tone), 5000.0f);
-                float q = std::round(hp * amp * 24.0f) / 24.0f;
-                o = (q * 0.6f + hp * amp * 0.4f) * 2.6f;
+                /* 909: CH -33 dB after 0.1 s, OH -30 after 0.3 s; the spectrum broad (2 kHz 13 dB under the
+                 * 8 kHz peak, even 250 Hz only 14 down - the memories' grain) */
+                if (track == T_CH)
+                    amp = std::exp(-std::max(0.0f, t - 0.008f) / (0.024f * sd));
+                else
+                    amp = std::exp(-std::max(0.0f, t - 0.012f) / (0.075f * sd)) * (t < 0.002f ? t / 0.002f : 1.0f);
+                float src = m * 0.55f + nz * 0.55f;
+                /* (the lower band in opposite phase: two-pole high- and low-pass cancel at their crossing otherwise) */
+                float shaped = hp2(y + 0, src, 3900.0f + 3000.0f * (tone - 0.5f), sr) * 1.5f -
+                               lp2(y + 6, hp2(y + 2, src, 200.0f, sr), 3800.0f, sr) * 0.42f;
+                float q = std::round(shaped * 31.0f) / 31.0f;
+                o = lp2(y + 4, q, 13000.0f, sr) * amp * 1.8f;
             }
         } else if (track == T_CC) {
-            amp = std::exp(-t / (1.1f * ds));
             if (!m909) {
-                auto lo = svf(y[0], y[1], m, 3440.0f, 0.45f, sr);
-                auto hi = svf(y[2], y[3], m, 7100.0f, 0.5f, sr);
-                float eLo = std::exp(-t / (0.42f * ds));
-                float l2 = hp2(4, lo.bp, 1600.0f);
-                float h2 = hp2(6, hi.bp, 5000.0f);
-                o = (l2 * eLo * (1.0f - tone * 0.6f) + h2 * amp * (0.8f + tone)) * 2.6f;
+                /* 808 cymbal: two bands of the metal, the lower dying first (-10 dB after 0.1 s), the upper ringing
+                 * on for well over a second; 8 kHz the peak, 4 kHz 8 dB down, 1 kHz 32 (TONE: the balance) */
+                amp = std::exp(-t / (0.45f * sd));
+                float eLo = std::exp(-t / (0.08f * sd));
+                float lo = hp2(y + 4, bp(y + 0, m, 3440.0f, 0.45f, sr), 1800.0f, sr);
+                float hi = hp2(y + 6, bp(y + 2, m, 7800.0f, 0.5f, sr), 5200.0f, sr);
+                o = (lo * eLo * (1.0f - tone) * 0.45f + hi * (amp * 0.42f + eLo * 1.0f) * (0.7f + tone * 0.6f)) * 3.0f;
+                ampMax = std::max(amp, eLo);
             } else {
-                float src = m * 0.55f + nz * 0.6f;
-                float hp = hp2(0, hp2(2, src, 4200.0f + 3000.0f * tone), 2500.0f);
-                float burst = std::exp(-t / 0.03f);
-                float q = std::round(hp * 20.0f) / 20.0f;
-                o = (q * 0.5f + hp * 0.5f) * (amp + burst * 0.5f) * 2.1f;
+                /* 909 crash: a 10 ms swell, -11 dB after 0.4 s, -25 after 0.8; bright and broad - 4 and 8 kHz
+                 * level, 2 kHz 10 down, and the grain below */
+                amp = std::exp(-std::max(0.0f, t - 0.04f) / (0.3f * sd)) * (t < 0.01f ? 0.35f + 65.0f * t : 1.0f);
+                const float end = 0.72f * sd;   /* (the memory runs out: the sample ends) */
+                if (t > end)
+                    amp *= std::exp(-(t - end) / 0.05f);
+                float src = m * 0.5f + nz * 0.65f;
+                float shaped = hp2(y + 0, src, 3600.0f + 3000.0f * (tone - 0.5f), sr) * 1.5f -
+                               lp2(y + 6, hp2(y + 2, src, 520.0f, sr), 4000.0f, sr) * 0.7f;
+                float q = std::round(shaped * 31.0f) / 31.0f;
+                o = lp2(y + 4, q, 11000.0f, sr) * amp * 1.7f;
             }
         } else {
-            amp = std::exp(-t / (1.3f * ds));
             if (!m909) {
-                /* (a ping: the metal's lower band and a bell) */
-                ph[6] += 820.0f * k * dt;
-                auto lo = svf(y[0], y[1], m, 3440.0f * k, 0.6f, sr);
-                float l2 = hp2(2, lo.bp, 1400.0f);
-                o = (l2 * 1.8f + std::sin(TWO_PI * (float)ph[6]) * 0.3f * (0.4f + tone)) * std::exp(-t / (0.5f * ds)) * 1.8f;
-                amp = std::exp(-t / (0.5f * ds));
+                /* (the 808 has no ride: its cymbal's ping - the metal's lower band and a bell, shorter) */
+                ph[6] += 820.0f * k8 * dt;
+                amp = std::exp(-t / (0.5f * sd));
+                float lo = hp2(y + 2, bp(y + 0, m, 3440.0f * k8, 0.6f, sr), 1400.0f, sr);
+                float hi = hp2(y + 6, bp(y + 4, m, 7800.0f, 0.5f, sr), 5200.0f, sr);
+                o = (lo * 1.6f + hi * 0.9f + std::sin(TWO_PI * (float)ph[6]) * 0.25f * (0.4f + tone)) * amp * 1.8f;
             } else {
-                ph[6] += 3150.0f * k * dt;
-                ph[7] += 4720.0f * k * dt;
-                float hp = hp2(0, hp2(2, m, 3500.0f + 3000.0f * tone), 2200.0f);
-                float bell = (std::sin(TWO_PI * (float)ph[6]) + std::sin(TWO_PI * (float)ph[7]) * 0.7f) * 0.18f * (0.3f + tone);
-                float q = std::round(hp * 20.0f) / 20.0f;
-                o = ((q * 0.5f + hp * 0.5f) * 1.7f + bell) * amp * 1.4f;
+                /* 909 ride: -8 dB after 0.15 s, -23 after 0.6; 8 kHz the peak, 16 kHz 3 down, 2 kHz 15 */
+                amp = std::exp(-t / (0.16f * sd)) * (t < 0.001f ? t / 0.001f : 1.0f);
+                const float end = 0.62f * sd;
+                if (t > end)
+                    amp *= std::exp(-(t - end) / 0.06f);
+                ph[6] += 3150.0f * k9 * dt;
+                ph[7] += 4720.0f * k9 * dt;
+                float src = m * 0.75f + nz * 0.3f;
+                float shaped = hp2(y + 0, src, 4800.0f + 3000.0f * (tone - 0.5f), sr) * 1.5f + hp2(y + 2, src, 1500.0f, sr) * 0.15f;
+                float bell = (std::sin(TWO_PI * (float)ph[6]) + std::sin(TWO_PI * (float)ph[7]) * 0.7f) * 0.12f * (0.3f + tone);
+                float q = std::round(shaped * 31.0f) / 31.0f;
+                o = (lp2(y + 4, q, 14000.0f, sr) * 1.6f + bell) * amp * 1.3f;
             }
         }
         out = o * (1.0f + acc * 0.3f);
-        ampMax = amp;
+        ampMax = std::max(ampMax, amp);
         break;
     }
     default:
         break;
     }
-    if (y[15] != 0.0f) {
-        out += y[15];
-        y[15] *= 0.985f;
-        if (std::fabs(y[15]) < 1e-5f)
-            y[15] = 0.0f;
+    if (!layer)
+        out *= m909 ? a909 : a808;
+    /* the channel's VCA: a transistor stage - a touch of the second harmonic, the peaks rounded, the DC let out -
+     * and the faint hiss that comes through while it plays */
+    {
+        float x = out * hitLevel;
+        x = x + 0.015f * x * x;
+        x = x / (1.0f + 0.12f * std::fabs(x));
+        float yv = x - vcaX + vcaPole * vcaDc;
+        vcaX = x;
+        vcaDc = yv;
+        out = yv + noise() * 0.00012f * std::min(1.0f, ampMax * 30.0f);
+    }
+    if (tail != 0.0f) {
+        out += tail;
+        tail *= 0.985f;
+        if (std::fabs(tail) < 1e-5f)
+            tail = 0.0f;
     }
     if (fade < 1.0f) {
         fade *= 0.9965f;
@@ -299,9 +442,9 @@ float Voice::process(const float *p)
             active = false;
     }
     out *= vel;
-    y[14] = out;
+    last = out;
     t += dt;
-    if (t > 0.05f && ampMax < 2e-4f && std::fabs(y[15]) < 1e-5f)
+    if (t > 0.05f && ampMax < 2e-4f && tail == 0.0f)
         active = false;
     return out;
 }
@@ -333,10 +476,8 @@ Engine::Engine()
 void Engine::prepare(float sampleRate)
 {
     sr = sampleRate;
-    for (auto &v : voice) {
-        v.sr = sr;
-        v.active = false;
-    }
+    for (auto &v : voice)
+        v.prepare(sr, unitSeed);
     for (auto &s : strip)
         s = Strip{};
     dlyL.assign((size_t)(sr * 2.2f) + 8, 0.0f);
@@ -366,6 +507,8 @@ void Engine::prepare(float sampleRate)
     std::memset(apState, 0, sizeof apState);
     std::memset(afx, 0, sizeof afx);
     dcL = dcR = dcLx = dcRx = 0.0f;
+    busLp[0] = busLp[1] = 0.0f;
+    busA = coef(17500.0f, sr);
     lastBarStarted = -999999;
     fillBar = crashBar = -1000;
 }
@@ -746,6 +889,16 @@ void Engine::render(float *L, float *R, int n, float *const *out)
             }
             ml = lr[0];
             mr = lr[1];
+        }
+        /* the analog summing bus: a touch of the second harmonic, the loudest peaks rounded a little, the top end
+         * rolling off gently from 17 kHz (the DC the bend makes goes out just below) */
+        {
+            auto bus = [](float x) {
+                float y = x + 0.025f * x * x;
+                return y / (1.0f + 0.08f * std::fabs(y));
+            };
+            ml = onepole(busLp[0], bus(ml), busA);
+            mr = onepole(busLp[1], bus(mr), busA);
         }
         /* DC out, the master, a soft limit */
         float yl = ml - dcLx + 0.9995f * dcL, yr = mr - dcRx + 0.9995f * dcR;

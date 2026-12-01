@@ -4,6 +4,16 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.2.0
+The sound, much closer to the real machines. Every circuit was measured against recordings of a real TR-808 and a real TR-909 (the pitch and how it sweeps, the decay, the spectrum octave by octave) and rebuilt until it matches; on average the spectra now lie about 3 dB from the originals (before: almost 9).
+- 808 kick: rung like the bridged-T it is (58 Hz falling to 50), its real decay range, TONE opening the click as on the original
+- 909 kick: the sweep from about 200 Hz down to 50 in 8 to 25 ms, the quick first drop, the short decay of the real one (it was far too long); ATTACK a softer, more natural click
+- Snares: the 808's two resonators at their real pitches (172 and 339 Hz) and its snares where the original has them; the 909's two triangle cores and its brighter noise
+- Toms: the 808's nearly steady sines, the 909's triangle sweep with its lower partial and noise; both with their real lengths
+- Rim shot, clap (the claps never quite evenly spaced, the room tail as on the originals), hats, cymbals and ride with the originals' spectra and lengths; the 909's crash and ride end where its memory ends
+- Analog: every circuit has its own small tolerances, no two hits are quite alike, the pitch drifts slowly as a warm circuit does, the metal's six oscillators run free (each a little off, never quite square), a transistor VCA on every channel and an analog summing bus with a gentle top-end roll-off
+Your patterns and knobs stay as they are; the kits sound closer to the originals (the 909 kick in particular is shorter and punchier).
+
 ## 0.1.0
 First release: a ten-channel rhythm machine in the spirit of the Roland TR-1000.
 BD, SD, LT, HT as LAYER channels: an 808-style and a 909-style circuit under one MIX knob.

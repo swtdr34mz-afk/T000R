@@ -2,7 +2,8 @@
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 /* T000R!'s engine, without JUCE: the ten drum circuits (modelled after the classic 808 and 909 rhythm machines: the
  * bridged-T resonators, the pitch-swept triangle cores, the six square-wave metal, the filtered noise - none of their
- * samples), each channel through its filter, compressor and pan into the mix (or its own output), the reverb and delay
+ * samples, but measured against recordings of the real machines: tools/voicecal.py), each with the analog part of a
+ * real unit (its own tolerances, every hit a little different, the drift, a transistor VCA), each channel through its filter, compressor and pan into the mix (or its own output), the reverb and delay
  * sends; then the master effect, the analog effect (a state-variable filter and drive) and the master.
  *
  * The sequencer: the classic TR way - 16 steps, eight variations A..H (chained or one at a time), every channel its
@@ -58,14 +59,25 @@ struct Voice {
     bool active = false;
     /* the oscillators, filters, envelopes (what each circuit uses of them) */
     double ph[8] = {};
-    float y[16] = {};
-    float env[4] = {};
+    float y[24] = {};
     float fade = 1.0f;           /* (a choke or a retrigger: a quick fade before the new hit) */
+    float last = 0.0f, tail = 0.0f;  /* (what still sounded of the hit before: it fades under the new one) */
     uint32_t rng = 0x12345678u;
+    /* the analog part: this unit's own parts (each circuit, 808 and 909, its own tolerances), each hit a little
+     * different, the slow drift of a warm circuit; the six metal oscillators each a little off and never quite square */
+    float tolTune[2] = {1.0f, 1.0f}, tolDecay[2] = {1.0f, 1.0f}, tolLevel[2] = {1.0f, 1.0f};
+    float hitTune = 1.0f, hitDecay = 1.0f, hitLevel = 1.0f;
+    float drift = 0.0f, driftTo = 0.0f;
+    int driftCnt = 0;
+    float metalDet[6] = {1, 1, 1, 1, 1, 1}, metalPw[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    float clapGap[4] = {1, 1, 1, 1};
+    float vcaDc = 0.0f, vcaX = 0.0f, vcaPole = 0.998f;
+    void prepare(float sampleRate, uint32_t seed);
     void trigger(float velocity, float accent);
     void choke() { if (active) fade = 0.999f; }
     float process(const float *p);   /* p: the channel's TrackParams, 0..1 */
     float noise();
+    float uni() { return noise() * 0.5f + 0.5f; }
 };
 
 class Engine
@@ -87,6 +99,7 @@ public:
     std::vector<float> morphTarget;
     bool morphSet = false;
     float ccFilter = 0.0f;       /* MIDI CC 74: pushes the analog filter around its knob (-1..1) */
+    uint32_t unitSeed = 0;       /* this unit's parts (set before prepare): the circuits' own tolerances */
 
     /* what the panel shows */
     std::atomic<int> stepNow{-1};          /* the 16th within the bar (-1: stopped) */
@@ -152,6 +165,7 @@ private:
     /* the analog effect */
     float afx[2][2] = {};
     float dcL = 0, dcR = 0, dcLx = 0, dcRx = 0;
+    float busLp[2] = {0, 0}, busA = 0.9f;     /* the summing bus: its top end */
     float sideEnv = 0.0f;
     bool playingNow = false;
     void mfx(float &l, float &r);
