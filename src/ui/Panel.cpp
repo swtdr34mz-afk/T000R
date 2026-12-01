@@ -46,10 +46,25 @@ std::vector<juce::Rectangle<float>> *printed = nullptr;
 bool onSteel(float x, float y) { return SHEET.contains(x, y); }
 juce::Colour inkAt(float x, float y) { return onSteel(x, y) ? NIGHT : ICE; }
 
+/* the print's size: one factor for every legend on the panel, so it reads on a 1080p screen too */
+constexpr float PRINT = 1.3f;
+
 void text(juce::Graphics &g, const juce::String &s, float cx, float cy, float size, juce::Colour c, bool bold = true, float w = 160.0f)
 {
+    size *= PRINT;
     g.setColour(c);
-    g.setFont(font(size, bold));
+    auto f = font(size, bold);
+    /* a long name is squeezed a little rather than spilling into its neighbour, then made smaller if it has to */
+    float tw0 = juce::GlyphArrangement::getStringWidth(f, s);
+    if (tw0 > w - 2.0f) {
+        float sq = juce::jmax(0.72f, (w - 2.0f) / tw0);
+        f = f.withHorizontalScale(sq);
+        if (tw0 * sq > w - 2.0f) {
+            size *= (w - 2.0f) / (tw0 * sq);
+            f = font(size, bold).withHorizontalScale(sq);
+        }
+    }
+    g.setFont(f);
     g.drawText(s, juce::Rectangle<float>(cx - w * 0.5f, cy - size, w, size * 2.0f), juce::Justification::centred, false);
     if (printed != nullptr) {
         float tw = juce::GlyphArrangement::getStringWidth(g.getCurrentFont(), s);
@@ -350,13 +365,21 @@ struct Panel::Btn : juce::Component
             /* the legend printed on the rubber: icy white, a little worn */
             juce::StringArray lines;
             lines.addLines(legend);
-            float fs = lines.size() > 1 ? 9.0f : 10.0f;
+            float fs = lines.size() > 1 ? 11.0f : 12.5f;
             g.setFont(font(fs, true));
             g.setColour(l > 0.5f ? juce::Colour(0xff10080a).withAlpha(0.85f) : ICE.withAlpha(0.88f));
             float y0 = ctr.y - (float)lines.size() * fs * 0.5f;
-            for (int i = 0; i < lines.size(); ++i)
-                g.drawFittedText(lines[i], juce::Rectangle<float>(ctr.x - w * 0.5f + 2.0f, y0 + (float)i * fs, w - 4.0f, fs).toNearestInt(),
-                                 juce::Justification::centred, 1, 0.7f);
+            for (int i = 0; i < lines.size(); ++i) {
+                /* a long word: squeezed a little, then smaller - never cut off */
+                auto f = font(fs, true);
+                float tw = juce::GlyphArrangement::getStringWidth(f, lines[i]), room = w - 4.0f;
+                if (tw > room) {
+                    float sq = juce::jmax(0.75f, room / tw);
+                    f = tw * sq > room ? font(fs * room / (tw * sq), true).withHorizontalScale(sq) : f.withHorizontalScale(sq);
+                }
+                g.setFont(f);
+                g.drawText(lines[i], juce::Rectangle<float>(ctr.x - w * 0.5f + 2.0f, y0 + (float)i * fs, room, fs), juce::Justification::centred, false);
+            }
         }
     }
     bool hitTest(int x, int y) override
@@ -523,12 +546,12 @@ struct Panel::Studio : juce::Component
         g.setColour(BLOOD);
         g.fillRect(0.0f, 0.0f, b.getWidth(), 22.0f);
         g.setColour(ICE);
-        g.setFont(font(12.0f, true));
+        g.setFont(font(13.5f, true));
         g.drawText("STUDIO  -  EVERY CHANNEL, EVERY PARAMETER", juce::Rectangle<float>(8.0f, 0.0f, b.getWidth() - 16.0f, 22.0f), juce::Justification::centredLeft);
-        g.setFont(font(10.5f, true));
+        g.setFont(font(12.5f, true));
         for (int c = 0; c < NC; ++c) {
             g.setColour(ICE_SOFT);
-            g.drawFittedText(COLN[c], juce::Rectangle<float>(x0 + dx * (float)c, 24.0f, dx, 14.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+            g.drawFittedText(COLN[c], juce::Rectangle<float>(x0 + dx * (float)c, 23.0f, dx, 16.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
         }
         for (int t = 0; t < NTR; ++t) {
             float y = y0 + dy * (float)t;
@@ -553,16 +576,16 @@ struct Panel::Studio : juce::Component
                 }
             }
             g.setColour(t == panel.proc.selTrack.load() ? TOXIC : ICE);
-            g.setFont(font(12.0f, true));
+            g.setFont(font(13.5f, true));
             g.drawText(TR_NAME[t], juce::Rectangle<float>(8.0f, y, x0 - 10.0f, dy), juce::Justification::centredLeft);
             /* the layer channels' CTRL names under their columns' names are the channel's own: a small hint */
             g.setColour(ICE_SOFT.withAlpha(0.7f));
-            g.setFont(font(9.0f, false));
-            g.drawText(juce::String(ctrlName(t, 0)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 3.0f, y + dy - 11.0f, dx, 10.0f), juce::Justification::centred);
+            g.setFont(font(11.0f, true));
+            g.drawText(juce::String(ctrlName(t, 0)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 3.0f, y + dy - 12.0f, dx, 12.0f), juce::Justification::centred);
             if (isLayer(t)) {
-                g.drawText(juce::String(ctrlName(t, 1)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 4.0f, y + dy - 11.0f, dx, 10.0f), juce::Justification::centred);
-                g.drawText(juce::String(ctrlName(t, 2)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 5.0f, y + dy - 11.0f, dx, 10.0f), juce::Justification::centred);
-                g.drawText("mix", juce::Rectangle<float>(x0, y + dy - 11.0f, dx, 10.0f), juce::Justification::centred);
+                g.drawText(juce::String(ctrlName(t, 1)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 4.0f, y + dy - 12.0f, dx, 12.0f), juce::Justification::centred);
+                g.drawText(juce::String(ctrlName(t, 2)).toLowerCase(), juce::Rectangle<float>(x0 + dx * 5.0f, y + dy - 12.0f, dx, 12.0f), juce::Justification::centred);
+                g.drawText("mix", juce::Rectangle<float>(x0, y + dy - 12.0f, dx, 12.0f), juce::Justification::centred);
             }
         }
     }
