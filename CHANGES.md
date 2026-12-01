@@ -5,7 +5,8 @@ The newest first. To release a new version: raise the number in VERSION and put 
 downloads are built into it, and the website and the Discord post follow.
 
 ## 0.3.1
-Larger print on the whole panel and in the studio view, easier to read on 1080p screens; long names are squeezed a little instead of cut off.
+Fixed: in some hosts only the reverb and delay came out (Logic and the other Audio Unit hosts), or only the clap (Bitwig on the Mac): those hosts count all of T000R!'s extra outputs as on, routed or not, and the channels had left the mix for them. Now every channel always stays in the mix; its own output (BD Out ... RC Out) carries a copy. Thanks to Moonscientistco and silicon1138 for the reports
+The extra outputs are written safely even when a host hands over outputs that share memory
 
 ## 0.3.0
 New: PHONE REMOTE. Click PHONE in the top bar, switch it on and scan the QR code with your phone (same Wi-Fi). The phone gets KICK OFF / TIME OUT, the variations A-H, FILL IN, swing, accent, tempo, MORPH, a mute and a fader for every channel, the analog and master FX, reverb, delay, volume and the presets - nothing to install. Windows may ask once about network access: allow it for private networks.

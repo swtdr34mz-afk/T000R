@@ -96,6 +96,24 @@ int main()
                 CHECK(tail < 0.003f, "%s %s at %.0f: does not end (%.4f)", TR_SHORT[c], m ? "909" : "808", sr, tail);
             }
 
+    /* a channel with its own output: out of the mix - or, for Audio Units, in the mix and on its output both */
+    for (int also = 0; also < 2; ++also) {
+        const float sr = 48000.0f;
+        Engine e;
+        e.prepare(sr);
+        e.outsAlsoMix = also == 1;
+        std::vector<float> l(4096), r(4096), ol(4096), orr(4096);
+        float *outs[2 * NTR] = {};
+        outs[2 * T_BD] = ol.data();
+        outs[2 * T_BD + 1] = orr.data();
+        e.hit(T_BD, 1.0f);
+        e.process(l.data(), r.data(), 4096, Transport(), outs);
+        float mix = 0.0f, own = 0.0f;
+        for (int i = 0; i < 4096; ++i)
+            mix = std::max(mix, std::fabs(l[(size_t)i])), own = std::max(own, std::fabs(ol[(size_t)i]));
+        CHECK(own > 0.05f, "own output silent (%d)", also);
+        CHECK(also ? mix > 0.05f : mix < 0.01f, "mix with own output: %.3f (%d)", mix, also);
+    }
     /* the sequencer: four kicks a bar, at any buffer size, the same */
     {
         const float sr = 48000.0f;
