@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+The hand clap fader has its cap back (thanks to Zelman on Discord)
 
 ## 0.5.1
 New: the 16 step keys can be MIDI mapped. They show up in the DAW as the switches "Step 1" ... "Step 16" (Ableton: Configure, then MIDI map them like any knob): each one sets or clears its step of the selected channel in the selected variation, and follows the panel when you change channel or variation (thanks to AA on Discord)
