@@ -33,7 +33,7 @@ class ToorProcessor : public juce::AudioProcessor
 {
 public:
     ToorProcessor();
-    ~ToorProcessor() override = default;
+    ~ToorProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -67,6 +67,7 @@ public:
     void setStateInformation(const void *data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    juce::RangedAudioParameter *stepSwitch(int s) const { return stepParam[s]; }
     juce::RangedAudioParameter *param(int p) const { return p >= 0 && p < (int)params.size() ? params[(size_t)p] : nullptr; }
     float value(int p) const { return param(p) != nullptr ? param(p)->getValue() : 0.0f; }
     void setValue(int p, float v);
@@ -109,6 +110,18 @@ public:
 private:
     std::unique_ptr<tr::Engine> engine;
     std::vector<juce::RangedAudioParameter *> params;
+    /* the step keys as host switches (see createLayout) */
+    struct StepSync : juce::Timer, juce::AudioProcessorParameter::Listener {
+        explicit StepSync(ToorProcessor &p) : proc(p) {}
+        ToorProcessor &proc;
+        std::atomic<bool> quiet{false};
+        void parameterValueChanged(int index, float v) override;
+        void parameterGestureChanged(int, bool) override {}
+        void timerCallback() override;
+    };
+    juce::RangedAudioParameter *stepParam[tr::NSTEP] = {};
+    std::atomic<int> stepWant[tr::NSTEP];
+    StepSync stepSync{*this};
     std::atomic<int> currentPreset{0};
     std::vector<float> presetLoaded;
     tr::Pattern presetPattern;

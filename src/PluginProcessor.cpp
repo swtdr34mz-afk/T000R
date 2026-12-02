@@ -40,6 +40,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ToorProcessor::createLayout(
             break;
         }
     }
+    /* the 16 step keys as switches for the host (MIDI mapping, Ableton's Configure): the selected channel's steps in
+     * the selected variation. They follow the panel; they aren't sound settings */
+    for (int s = 0; s < NSTEP; ++s)
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{juce::String::formatted("step_%02d", s + 1), 1},
+                                                              "Step " + juce::String(s + 1), false));
     return layout;
 }
 
@@ -71,6 +76,55 @@ ToorProcessor::ToorProcessor()
     presetLoaded = v;
     presetPattern = patternOf(0);
     setupRemote();
+    for (int s = 0; s < NSTEP; ++s) {
+        stepParam[s] = apvts.getParameter(juce::String::formatted("step_%02d", s + 1));
+        stepParam[s]->addListener(&stepSync);
+        stepWant[s].store(-1);
+    }
+    stepSync.startTimerHz(30);
+}
+
+ToorProcessor::~ToorProcessor()
+{
+    stepSync.stopTimer();
+    for (auto *p : stepParam)
+        if (p != nullptr)
+            p->removeListener(&stepSync);
+}
+
+/* the step switches: a host's (or a controller's) change sets the step; the panel's steps are shown back on them */
+void ToorProcessor::StepSync::parameterValueChanged(int index, float v)
+{
+    if (quiet.load())
+        return;
+    for (int s = 0; s < NSTEP; ++s)
+        if (proc.stepParam[s] != nullptr && proc.stepParam[s]->getParameterIndex() == index)
+            proc.stepWant[s].store(v >= 0.5f ? 1 : 0);
+}
+
+void ToorProcessor::StepSync::timerCallback()
+{
+    const int t = proc.selTrack.load(), var = proc.curVar.load();
+    bool changed = false;
+    auto p = proc.pattern();
+    for (int s = 0; s < NSTEP; ++s) {
+        int w = proc.stepWant[s].exchange(-1);
+        if (w >= 0 && (p.v[var].s[t][s].on != 0) != (w == 1)) {
+            Step st{};
+            st.on = (uint8_t)(w == 1 ? 1 : 0);
+            p.v[var].s[t][s] = st;
+            changed = true;
+        }
+    }
+    if (changed)
+        proc.setPattern(p);
+    quiet = true;
+    for (int s = 0; s < NSTEP; ++s) {
+        float on = p.v[var].s[t][s].on ? 1.0f : 0.0f;
+        if (proc.stepParam[s] != nullptr && std::fabs(proc.stepParam[s]->getValue() - on) > 0.5f)
+            proc.stepParam[s]->setValueNotifyingHost(on);
+    }
+    quiet = false;
 }
 
 /* the phone remote: what a phone on the Wi-Fi gets (the presets are the host's programs: the phone's < >) */
@@ -548,6 +602,7 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     int pr = xml->getIntAttribute("preset", 0);
     for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "morph", "preset"})
         xml->removeAttribute(a);
+    stepSync.quiet = true;   /* (the step switches saved with the project: the pattern is what counts) */
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
     /* every parameter set to the value the project saved (also a switch the host had left between its positions) */
     for (int i = 0; i < numParams(); ++i) {
@@ -575,6 +630,9 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     currentPreset = juce::jlimit(0, juce::jmax(0, getNumPrograms() - 1), pr);
     presetLoaded = valuesOf(currentPreset.load());
     presetPattern = patternOf(currentPreset.load());
+    for (auto &w : stepWant)
+        w.store(-1);
+    stepSync.quiet = false;
 }
 
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new ToorProcessor(); }

@@ -60,6 +60,9 @@ mix keeps every channel (many hosts count all outputs as on, used or not).
 MIDI: the General MIDI drum notes (36 BD, 38 SD, 41 LT, 45 HT, 37 RS, 39 HC, 42 CH, 46 OH, 49 CC, 51 RC); CC 74 moves
 the analog filter around its knob. A right click on a knob or fader: the DAW's menu (MIDI learn, automation).
 
+**Step keys for MIDI mapping:** the host sees them as the switches Step 1 ... Step 16 (the selected channel's steps
+in the selected variation; in Ableton: Configure, then map them).
+
 **PHONE** (top bar): switch it on and scan the QR code with a phone on the same Wi-Fi - KICK OFF / TIME OUT, the
 variations A-H, FILL IN, swing, accent, tempo, MORPH, the ten mutes and faders, the master and the presets, nothing
 to install. EDIT on the phone builds your own page (any control of the plugin). Off until you switch it on.
