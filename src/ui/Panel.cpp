@@ -713,7 +713,7 @@ void Panel::build()
         /* the mixer: every channel's fader side by side, its key under it */
         const float fx = L::faderX(t);
         auto *f = add<Fader>(*this, pidx(t, TP_LEVEL), juce::Point<float>(fx, L::FADER_Y0), juce::Point<float>(fx, L::FADER_Y1), false,
-                             nextSeed(), t == T_HC);
+                             nextSeed());
         faders.push_back(f);
         channelParts.push_back(f);
         auto *k = add<Btn>(fx, L::TRACKKEY_Y, 34.0f, 22.0f, TR_SHORT[t], nextSeed());
