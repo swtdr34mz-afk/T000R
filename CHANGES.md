@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.3
 Bitwig: the built-in sequencer now also runs when the T000R! track is not selected or armed (thanks to deep_space on Discord)
 
 ## 0.5.2
