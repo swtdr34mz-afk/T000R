@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.2
 The hand clap fader has its cap back (thanks to Zelman on Discord)
 
 ## 0.5.1
