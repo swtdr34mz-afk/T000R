@@ -1,8 +1,12 @@
 # T000R! – changes
 
-The newest first. To release a new version: raise the number in VERSION and put its notes here under
-"## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
-downloads are built into it, and the website and the Discord post follow.
+The newest first. Pull requests put their notes under "## Unreleased", each point on one line (the notes go into the
+Discord post as they are; `[minor]` / `[major]` on a line for a bigger version step, `<!-- no-announce -->` for no
+post), and leave VERSION alone. After the merge into main the release is made by itself (auto-release.yml): it
+raises the version, renames "## Unreleased" to it, builds the downloads into the release, and the website and the
+Discord post follow.
+
+## Unreleased
 
 ## 0.5.1
 New: the 16 step keys can be MIDI mapped. They show up in the DAW as the switches "Step 1" ... "Step 16" (Ableton: Configure, then MIDI map them like any knob): each one sets or clears its step of the selected channel in the selected variation, and follows the panel when you change channel or variation (thanks to AA on Discord)
