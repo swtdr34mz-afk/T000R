@@ -4,6 +4,9 @@ The newest first. To release a new version: raise the number in VERSION and put 
 "## <the new number>". After the merge into main the release is made by itself (auto-release.yml), the
 downloads are built into it, and the website and the Discord post follow.
 
+## 0.5.1
+New: the 16 step keys can be MIDI mapped. They show up in the DAW as the switches "Step 1" ... "Step 16" (Ableton: Configure, then MIDI map them like any knob): each one sets or clears its step of the selected channel in the selected variation, and follows the panel when you change channel or variation (thanks to AA on Discord)
+
 ## 0.5.0
 New panel layout, the same sound and the same controls: the scoreboard sits in the middle of the head (with volume, swing, tempo, TAP and STOPPAGE TIME beside it), the effects stand in a column on the left, the four layer channels have their own blocks of six knobs, the six single channels a row below, and all ten faders sit together in the MIXER with each channel's key under its fader. The selected channel is on the right; the step keys' modes, the pattern keys and the variations run in a row above the 16 steps. Your projects, presets and patterns load as before.
 

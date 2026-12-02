@@ -33,6 +33,25 @@ int main(int argc, char **argv)
         peak = juce::jmax(peak, buf.getMagnitude(0, 512));
     }
     std::printf("processed: peak %.3f\n", peak);
+    if (std::getenv("STEPTEST") != nullptr) {
+        /* the step switches: the host sets step 3, the panel sets step 5 */
+        const int t = proc.selTrack.load(), var = proc.curVar.load();
+        auto p0 = proc.pattern();
+        p0.v[var].s[t][2] = tr::Step{};
+        p0.v[var].s[t][4] = tr::Step{};
+        proc.setPattern(p0);
+        juce::Timer::callAfterDelay(150, [&proc] {
+            proc.stepSwitch(2)->setValueNotifyingHost(1.0f);
+            auto p = proc.pattern();
+            p.v[proc.curVar.load()].s[proc.selTrack.load()][4].on = 1;
+            proc.setPattern(p);
+        });
+        juce::Timer::callAfterDelay(500, [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+        juce::MessageManager::getInstance()->runDispatchLoop();
+        auto p1 = proc.pattern();
+        std::printf("steptest: step3 on %d (want 1), step5 param %.0f (want 1)\n", p1.v[var].s[t][2].on, proc.stepSwitch(4)->getValue());
+        return 0;
+    }
     if (std::getenv("REMOTETEST") != nullptr) {
         /* the phone remote: on, its link, then a few seconds for a phone (curl) to talk to it */
         bool on = proc.remote.setEnabled(true);
