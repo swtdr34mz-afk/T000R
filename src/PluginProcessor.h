@@ -8,6 +8,7 @@
  * started and stopped with KICK OFF / TIME OUT. Every channel can also have its own output (the extra outputs: on in
  * the host, the channel leaves the mix). */
 #pragma once
+#include <limits>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
 #include "Engine.h"
@@ -46,7 +47,12 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    /* VST3: an endless tail, so hosts that put quiet tracks to sleep (Bitwig: a track that is not selected or armed and
+       gets no MIDI) keep running the plugin, and the built-in sequencer keeps playing. Other formats: the real 4 s. */
+    double getTailLengthSeconds() const override
+    {
+        return wrapperType == wrapperType_VST3 ? std::numeric_limits<double>::infinity() : 4.0;
+    }
 
     /* the presets (the DAW's programs): the factory ones, then the user's own (Documents/T000R/Presets). A preset is
      * the kit and its pattern. */
