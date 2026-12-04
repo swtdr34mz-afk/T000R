@@ -177,21 +177,29 @@ namespace swtd::remote
             return n;
         }
 
-        static juce::String lanAddress()
+        // every usable address, best first. Windows' Mobile Hotspot / connection sharing (192.168.137.x) and
+        // VirtualBox (192.168.56.x) look like home Wi-Fi but a phone in the real Wi-Fi can't reach them: last.
+        static juce::StringArray lanAddresses()
         {
             juce::Array<juce::IPAddress> all;
             juce::IPAddress::findAllAddresses (all, false);
-            juce::String fallback;
+            std::vector<std::pair<int, juce::String>> v;
             for (const auto& a : all)
             {
                 const auto s = a.toString();
-                if (s.startsWith ("127.") || s.startsWith ("169.254.") || s == "0.0.0.0") continue;
+                if (s.startsWith ("127.") || s.startsWith ("169.254.") || s.startsWith ("0.")) continue;
                 const auto b = s.upToFirstOccurrenceOf (".", false, false).getIntValue();
                 const auto c = s.fromFirstOccurrenceOf (".", false, false).upToFirstOccurrenceOf (".", false, false).getIntValue();
-                if (s.startsWith ("192.168.") || b == 10 || (b == 172 && c >= 16 && c <= 31)) return s;
-                if (fallback.isEmpty()) fallback = s;
+                int r = 3;
+                if (b == 192 && c == 168) r = (s.startsWith ("192.168.137.") || s.startsWith ("192.168.56.")) ? 5 : 0;
+                else if (b == 10) r = 1;
+                else if (b == 172 && c >= 16 && c <= 31) r = 2;   // also Hyper-V / WSL / Docker
+                v.push_back ({ r, s });
             }
-            return fallback;
+            std::stable_sort (v.begin(), v.end(), [] (const auto& x, const auto& y) { return x.first < y.first; });
+            juce::StringArray out;
+            for (const auto& [r, s] : v) out.addIfNotAlreadyThere (s);
+            return out;
         }
 
     private:
@@ -763,10 +771,29 @@ namespace swtd::remote
     juce::String Remote::url() const
     {
         if (! isEnabled()) return {};
-        const auto a = Server::lanAddress();
+        const auto a = address();
         if (a.isEmpty()) return {};
         return "http://" + a + ":" + juce::String (server->port()) + "/?k="
                + const_cast<Remote*> (this)->settings().getValue ("key");
+    }
+
+    juce::StringArray Remote::addresses() const { return Server::lanAddresses(); }
+
+    // the network the user picked last (if this computer still has it), else the best guess
+    juce::String Remote::address() const
+    {
+        const auto all = addresses();
+        const auto picked = const_cast<Remote*> (this)->settings().getValue ("net");
+        return all.contains (picked) ? picked : all[0];
+    }
+
+    void Remote::nextAddress()
+    {
+        const auto all = addresses();
+        if (all.size() < 2) return;
+        settings().setValue ("net", all[(all.indexOf (address()) + 1) % all.size()]);
+        settings().saveIfNeeded();
+        if (onChange) onChange();
     }
 
     int Remote::connectedPhones() const { return isEnabled() ? server->phones() : 0; }
@@ -982,7 +1009,10 @@ namespace swtd::remote
                 fresh.setTooltip ("Old QR codes stop working");
                 fresh.onClick = [this] { if (alive->load()) { remote.newKey(); refresh(); } };
                 addAndMakeVisible (fresh);
-                for (auto* b : { &onOff, &fresh })
+                net.setTooltip ("Phone can't connect? Try the computer's other network");
+                net.onClick = [this] { if (alive->load()) { remote.nextAddress(); refresh(); } };
+                addAndMakeVisible (net);
+                for (auto* b : { &onOff, &fresh, &net })
                 {
                     b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1a1d21));
                     b->setColour (juce::TextButton::buttonOnColourId, accent);
@@ -1024,7 +1054,7 @@ namespace swtd::remote
                             bottom.removeFromTop (18), juce::Justification::centredLeft);
                 g.setColour (panelDim);
                 g.setFont (juce::FontOptions (12.0f));
-                g.drawFittedText ("The first time, Windows and the phone ask about network access: allow it (private networks).",
+                g.drawFittedText ("Times out on the phone? Tap Network to try the next address. Windows: allow network access (private networks).",
                                   bottom.removeFromTop (34), juce::Justification::topLeft, 2);
             }
 
@@ -1033,9 +1063,11 @@ namespace swtd::remote
                 auto r = getLocalBounds().reduced (18);
                 r.removeFromTop (24 + 38 + 6);
                 auto row = r.removeFromTop (34);
-                onOff.setBounds (row.removeFromLeft (150));
-                row.removeFromLeft (10);
-                fresh.setBounds (row);
+                onOff.setBounds (row.removeFromLeft (110));
+                row.removeFromLeft (8);
+                fresh.setBounds (row.removeFromLeft ((row.getWidth() - 8) / 2));
+                row.removeFromLeft (8);
+                net.setBounds (row);
                 r.removeFromTop (12);
                 r.removeFromBottom (96);
                 qr.setBounds (r);
@@ -1050,6 +1082,9 @@ namespace swtd::remote
                 onOff.setToggleState (on, juce::dontSendNotification);
                 onOff.setButtonText (on ? "ON" : "SWITCH ON");
                 fresh.setEnabled (true);
+                const auto all = remote.addresses();
+                net.setButtonText ("Network " + juce::String (juce::jmax (1, all.indexOf (remote.address()) + 1)) + "/" + juce::String (juce::jmax (1, all.size())));
+                net.setEnabled (on && all.size() > 1);
                 qr.setText (remote.url());
                 repaint();
             }
@@ -1057,7 +1092,7 @@ namespace swtd::remote
             Remote& remote;
             std::shared_ptr<std::atomic<bool>> alive;
             juce::Colour accent;
-            juce::TextButton onOff, fresh;
+            juce::TextButton onOff, fresh, net;
             QrView qr;
             bool failed = false;
         };
