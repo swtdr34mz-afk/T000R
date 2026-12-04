@@ -3,6 +3,7 @@
 #include "qrcodegen/qrcodegen.hpp"
 
 #include <algorithm>
+#include <map>
 #include <cstdio>
 #include <cstring>
 
@@ -126,6 +127,7 @@ namespace swtd::remote
         std::function<void (juce::String action, juce::String id, double value, juce::String payload)> onCommand;   // message thread
 
         Server() : juce::Thread ("SWTD phone remote") {}
+        std::map<juce::String, double> lastSeq;   // the newest set per control (this thread only)
         ~Server() override { alive->store (false); stop(); }
 
         // several connections at once: a browser opens spare ones that send nothing for a while, and one of them
@@ -322,6 +324,15 @@ namespace swtd::remote
                 if (! allowed.contains (action)) { respond (s, 404, "application/json", "{\"ok\":false}"); return; }
                 const auto id = arg ("id").substring (0, 64);
                 const double v = arg ("v").getDoubleValue();
+                // each set comes on its own connection and Wi-Fi can deliver them out of order: one older than the
+                // last of that control is dropped (else a fast swipe jumps back and forth)
+                if (action == "set" && arg ("s").isNotEmpty())
+                {
+                    const double sq = arg ("s").getDoubleValue();
+                    auto& last = lastSeq[id];
+                    if (sq < last) { respond (s, 200, "application/json", "{\"ok\":true}"); return; }
+                    last = sq;
+                }
                 juce::MessageManager::callAsync ([this, a = alive, action, id, v]
                 {
                     if (a->load() && onCommand) onCommand (action, id, v, {});

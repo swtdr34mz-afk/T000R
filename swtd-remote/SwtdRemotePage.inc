@@ -134,12 +134,12 @@ R"SWTDPAGE(<!DOCTYPE html>
   if (!key) { document.getElementById("gate").classList.add("on"); return; }
   var $ = function (id) { return document.getElementById(id); };
   var layout = null, cur = 0, ctl = {}, values = {}, holdUntil = {}, pending = {}, timer = null;
-  var fails = 0, lastOk = 0;
+  var fails = 0, lastOk = 0, seq = Date.now() * 1000;
 
   function api(path, params) {
-    var q = "?k=" + encodeURIComponent(key);
 )SWTDPAGE",
-R"SWTDPAGE(    for (var n in params) q += "&" + n + "=" + encodeURIComponent(params[n]);
+R"SWTDPAGE(    var q = "?k=" + encodeURIComponent(key);
+    for (var n in params) q += "&" + n + "=" + encodeURIComponent(params[n]);
     return fetch("/api/" + path + q, { cache: "no-store" });
   }
   function send(id, v) {
@@ -148,7 +148,7 @@ R"SWTDPAGE(    for (var n in params) q += "&" + n + "=" + encodeURIComponent(par
     timer = setTimeout(function () {
       timer = null;
       var p = pending; pending = {};
-      for (var i in p) api("set", { id: i, v: p[i].toFixed(4) });
+      for (var i in p) api("set", { id: i, v: p[i].toFixed(4), s: ++seq });
     }, 35);
   }
   function cmd(a, id, v) { return api("cmd", { a: a, id: id || "", v: v || 0 }); }
