@@ -65,6 +65,9 @@ namespace swtd::remote
         bool setEnabled (bool on);      // false: no port could be opened
         bool isEnabled() const;
         juce::String url() const;       // http://<lan address>:<port>/?k=<key>, empty when off
+        juce::StringArray addresses() const;  // this computer's networks, best guess first
+        juce::String address() const;         // the one in the QR code (the user's pick is remembered)
+        void nextAddress();                   // "Network" in the panel: the next one
         int connectedPhones() const;
         void newKey();                  // old QR codes stop working
         std::function<void()> onChange; // on / off / phones changed (message thread)
