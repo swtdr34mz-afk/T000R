@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.5
 New: SEPARATE OUTS (in the preset menu, and as a host parameter): a channel routed to its own output leaves the stereo mix and plays only there, after its fader; reverb and delay stay on the main out (thanks to Zelman on Discord)
 
 ## 0.5.4
