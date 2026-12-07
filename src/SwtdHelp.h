@@ -4,17 +4,24 @@
      does (the line comes from the plugin's manual, TipsText.h, made by the manual tools). The plugin gives it a
      finder: for the component under the mouse (and the mouse there), the control's parameter and/or its printed
      label. Anything else with a JUCE tooltip (setTooltip) shows that.
-   - swtd::HelpButton: a small round "?" with two items: Open the manual (the homepage's /manuals/<slug>/) and
-     Tooltips on / off. The switch is one setting for all the plugins (Documents/../swtdr34mz/help.settings).
+   - swtd::ValueEntry: Cmd/Ctrl-click a control, type its value (Enter), Esc or a click elsewhere closes.
+   - swtd::HelpButton: a small round "?" with: Open the manual (the homepage's /manuals/<slug>/), Tooltips on / off
+     and, in a plugin with section zoom (help.withZoom()), Section zoom on / off. The switches are one setting for
+     all the plugins (Documents/../swtdr34mz/help.settings); tooltips on, section zoom off by default (Tom, 7.12.). The editor asks
+     swtd::HelpSettings::zoom() before it opens a zoomed section.
 
    Use (in the editor):   swtd::Tips tips { this, "aria", kTips };    (a member, after the panel; then in the
                           constructor tips.setFinder(...): the control under the mouse -> its parameter / label)
                           swtd::HelpButton help { "aria" };  addAndMakeVisible(help);  help.setBounds(...)
 */
 #pragma once
+#include <cmath>
+#include <cstdlib>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <algorithm>
 #include <functional>
+#include <vector>
 
 namespace swtd {
 
@@ -32,6 +39,8 @@ struct HelpSettings {
     }
     static bool tips() { return file().getBoolValue("tooltips", true); }
     static void setTips(bool on) { file().setValue("tooltips", on); file().saveIfNeeded(); }
+    static bool zoom() { return file().getBoolValue("sectionzoom", false); }
+    static void setZoom(bool on) { file().setValue("sectionzoom", on); file().saveIfNeeded(); }
 };
 
 /* what a finder returns for the thing under the mouse: a parameter, a printed label, or both */
@@ -57,6 +66,7 @@ public:
     Tips(juce::Component *editor, const char *slug, const TipText (&table)[N]) : Tips(editor, Finder(), slug, table) {}
     ~Tips() override { setLookAndFeel(nullptr); }
     void setFinder(Finder f) { finder = std::move(f); }
+    const Finder &getFinder() const { return finder; }
 
     juce::String getTipFor(juce::Component &c) override
     {
@@ -192,10 +202,15 @@ private:
     int nTips;
 };
 
-/* the round "?": Open the manual, Tooltips on / off */
+/* the round "?": Open the manual, Tooltips on / off, Section zoom on / off (withZoom).
+   Its place is the same in every plugin: right beside the PHONE button (placeBesidePhone), or - a plugin without
+   PHONE - in the window's top right corner (placeCorner). onChange: called after a switch was flipped (a plugin with
+   section zoom shows or hides its sections' tabs there). */
 class HelpButton : public juce::Component, public juce::SettableTooltipClient
 {
 public:
+    HelpButton &withZoom(bool has = true) { zoomItem = has; return *this; }   /* the plugin has section zoom */
+    std::function<void()> onChange;
     explicit HelpButton(juce::String manualSlug) : slug(std::move(manualSlug))
     {
         setTooltip("HELP\nThe manual, and tooltips on / off.");
@@ -212,6 +227,15 @@ public:
             toFront(false);
         }
     }
+    /* the standard place: right beside the PHONE button, as tall as it; phone: its bounds in the panel's own
+       coordinates, panelW x panelH: the panel's size (the editor shows the panel scaled to its width) */
+    void placeBesidePhone(juce::Rectangle<float> phone, float panelW, float panelH)
+    {
+        float d = phone.getHeight(), gap = juce::jmax(6.0f, d * 0.3f);
+        place((phone.getRight() + gap + d * 0.5f) / panelW, phone.getCentreY() / panelH, d / panelW);
+    }
+    /* a plugin without PHONE: the top right corner */
+    void placeCorner() { place(0.982f, -0.018f, 0.022f); }
     void paint(juce::Graphics &g) override
     {
         auto r = getLocalBounds().toFloat().reduced(1.0f);
@@ -230,15 +254,219 @@ public:
         juce::PopupMenu m;
         m.addItem(1, "Open the manual");
         m.addItem(2, "Tooltips", true, HelpSettings::tips());
+        if (zoomItem) m.addItem(3, "Section zoom", true, HelpSettings::zoom());
         juce::String s = slug;
-        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [s](int r) {
+        juce::Component::SafePointer<HelpButton> self(this);
+        m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this), [s, self](int r) {
             if (r == 1) juce::URL("https://swtdr34mz-afk.github.io/manuals/" + s + "/").launchInDefaultBrowser();
             if (r == 2) HelpSettings::setTips(!HelpSettings::tips());
+            if (r == 3) HelpSettings::setZoom(!HelpSettings::zoom());
+            if ((r == 2 || r == 3) && self != nullptr && self->onChange) self->onChange();
         });
     }
 private:
     juce::String slug;
-    bool over = false;
+    bool over = false, zoomItem = false;
+};
+
+/* ------------------------------------------------------------------------------------------------ fitToScreen --- */
+/* A plugin window never opens larger than the screen it is on: at most ~86 % of its width and ~78 % of its height
+ * (room for the DAW's window frame and title bar, so the resize corner stays reachable). Called at the end of the
+ * editor's constructor; it shrinks the window, keeping its proportions, only when it would not fit - whether it is a
+ * fresh install (no size kept yet) or a size kept from a bigger screen. Checked again once the window is on screen,
+ * on the display it actually opened on. */
+inline void fitToScreen(juce::Component &ed)
+{
+    if (std::getenv("SWTD_NO_FIT") != nullptr) return;   /* headless size tests */
+    auto fit = [](juce::Component &c, const juce::Displays::Display *d) {
+        if (d == nullptr || c.getWidth() <= 0 || c.getHeight() <= 0)
+            return;
+        const auto a = d->userArea;
+        const double maxW = a.getWidth() - 16.0, maxH = a.getHeight() - 64.0;   /* only when it truly does not fit */
+        const double k = juce::jmin(1.0, maxW / c.getWidth(), maxH / c.getHeight());
+        if (k < 0.999)
+            c.setSize(juce::jmax(1, (int)std::floor(c.getWidth() * k)), juce::jmax(1, (int)std::floor(c.getHeight() * k)));
+    };
+    auto &ds = juce::Desktop::getInstance().getDisplays();
+    const juce::Displays::Display *d = ds.getDisplayForPoint(juce::Desktop::getMousePosition());
+    if (d == nullptr)
+        d = ds.getPrimaryDisplay();
+    fit(ed, d);
+    juce::Component::SafePointer<juce::Component> sp(&ed);
+    juce::Timer::callAfterDelay(300, [sp, fit] {
+        if (sp != nullptr && sp->isShowing())
+            fit(*sp, juce::Desktop::getInstance().getDisplays().getDisplayForRect(sp->getScreenBounds()));
+    });
+}
+
+/* ParamWatch: knobs moved outside the window - a hardware controller (MIDI learn), host automation - show up
+ * in the plugin's display like a knob turned with the mouse. Call poll() from the editor's timer; it returns
+ * the index (in getParameters() order) of the parameter that moved by itself since the last call, else -1.
+ * Many at once is a patch change and gives -1. A move made in the window gives the same index again: harmless. */
+struct ParamWatch
+{
+    std::vector<float> seen;
+    int poll(juce::AudioProcessor &p, int maxAtOnce = 3)
+    {
+        auto &ps = p.getParameters();
+        if (seen.size() != (size_t)ps.size()) {
+            seen.resize((size_t)ps.size());
+            for (int i = 0; i < ps.size(); i++) seen[(size_t)i] = ps[i]->getValue();
+            return -1;
+        }
+        int moved = -1, count = 0;
+        for (int i = 0; i < ps.size(); i++) {
+            float v = ps[i]->getValue();
+            if (v != seen[(size_t)i]) { seen[(size_t)i] = v; moved = i; count++; }
+        }
+        return count >= 1 && count <= maxAtOnce ? moved : -1;
+    }
+};
+
+/* Typing a value: Cmd-click (Ctrl-click on Windows and Linux) a control - a small box opens with its value. Type a
+   number (units as the control shows them: k, Hz, ms, s, %, dB ...) or, for a switch, a choice's name or its number;
+   Enter sets it, Esc or a click anywhere else closes the box and changes nothing. The control is found with the
+   tooltips' finder, so whatever shows a tooltip with its parameter can be typed into.
+   Use (in the editor, a member after tips):   swtd::ValueEntry values { this, tips }; */
+class ValueEntry : private juce::MouseListener
+{
+public:
+    ValueEntry(juce::Component *ed, Tips &t) : editor(ed), tips(t)
+    {
+        box.setJustification(juce::Justification::centred);
+        box.setFont(juce::Font(juce::FontOptions(22.0f, juce::Font::bold)));
+        box.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xf0101113));
+        box.setColour(juce::TextEditor::outlineColourId, juce::Colour(0xff3a3c42));
+        box.setColour(juce::TextEditor::focusedOutlineColourId, juce::Colour(0xff8fd3ff));
+        box.setColour(juce::TextEditor::textColourId, juce::Colour(0xffe9eef5));
+        box.setColour(juce::TextEditor::highlightColourId, juce::Colour(0xff2f6f99));
+        box.onReturnKey = [this] { apply(); };
+        box.onEscapeKey = [this] { close(); };
+        box.onFocusLost = [this] { close(); };
+        juce::Desktop::getInstance().addGlobalMouseListener(this);
+    }
+    ~ValueEntry() override { juce::Desktop::getInstance().removeGlobalMouseListener(this); }
+
+    /* the number in a text, in its base unit (k x1000, ms x0.001); hasUnit: it said k, ms, s or Hz */
+    static bool readNumber(const juce::String &text, double &x, bool *hasUnit = nullptr)
+    {
+        auto s = text.toLowerCase().replaceCharacter(',', '.');
+        int n = s.length(), i = 0;
+        auto dig = [](juce::juce_wchar c) { return c >= '0' && c <= '9'; };
+        while (i < n && !(dig(s[i]) || ((s[i] == '-' || s[i] == '+' || s[i] == '.') && i + 1 < n && (dig(s[i + 1]) || s[i + 1] == '.'))))
+            i++;
+        if (i >= n) return false;
+        int j = i + 1;
+        while (j < n && (dig(s[j]) || s[j] == '.')) j++;
+        x = s.substring(i, j).getDoubleValue();
+        auto u = s.substring(j).trimStart();
+        bool unit = true;
+        if (u.startsWith("ms")) x *= 0.001;
+        else if (u.startsWith("k")) x *= 1000.0;
+        else if (u.startsWith("s") || u.startsWith("hz")) {}
+        else unit = false;
+        if (hasUnit) *hasUnit = unit;
+        return true;
+    }
+    /* the parameter's 0..1 value for what was typed */
+    static bool parse(juce::AudioProcessorParameter &p, const juce::String &typed, float &out)
+    {
+        auto t = typed.trim();
+        if (t.isEmpty()) return false;
+        int steps = p.getNumSteps();
+        if (steps >= 2 && steps <= 512) {
+            bool numeric = false;
+            for (int k = 0; k < steps; k++) {
+                float v = (float)k / (float)(steps - 1);
+                auto name = p.getText(v, 64).trim();
+                if (name.equalsIgnoreCase(t)) { out = v; return true; }
+                double d;
+                numeric |= readNumber(name, d);
+            }
+            for (int k = 0; k < steps; k++) {
+                float v = (float)k / (float)(steps - 1);
+                if (p.getText(v, 64).trim().startsWithIgnoreCase(t)) { out = v; return true; }
+            }
+            if (!numeric) {                                   /* names only: a number picks the n-th */
+                int k = t.getIntValue();
+                if (t.containsOnly("0123456789") && k >= 1 && k <= steps) { out = (float)(k - 1) / (float)(steps - 1); return true; }
+                return false;
+            }
+        }
+        double want;
+        bool wantUnit = false;
+        if (!readNumber(t, want, &wantUnit)) return false;
+        const int N = steps >= 2 && steps <= 512 ? steps : 2001;
+        double best = 1e300;
+        for (int k = 0; k < N; k++) {
+            float v = (float)k / (float)(N - 1);
+            auto shown = p.getText(v, 64);
+            double d;
+            if (!readNumber(shown, d)) continue;
+            double e = std::abs(d - want) / (std::abs(want) + 1e-9);
+            if (!wantUnit) {                                  /* "1.2" for "1.20 kHz": the number as it is shown, too */
+                double raw = shown.toLowerCase().replaceCharacter(',', '.').retainCharacters("0123456789.-").getDoubleValue();
+                e = std::min(e, std::abs(raw - want) / (std::abs(want) + 1e-9));
+            }
+            if (e < best) { best = e; out = v; }
+        }
+        return best < 1e299;
+    }
+
+private:
+    juce::Component *editor;
+    Tips &tips;
+    juce::TextEditor box;
+    juce::AudioProcessorParameter *param = nullptr;
+    juce::uint32 openedAt = 0;
+
+    bool inEditor(juce::Component *c) const { return c != nullptr && editor != nullptr && (c == editor || editor->isParentOf(c)); }
+    void mouseDown(const juce::MouseEvent &e) override
+    {
+        if (box.isVisible() && e.eventComponent != &box && !box.isParentOf(e.eventComponent)
+            && juce::Time::getMillisecondCounter() - openedAt > 250)
+            close();
+    }
+    void mouseUp(const juce::MouseEvent &e) override
+    {
+        auto *c = e.eventComponent;
+        if (!e.mods.isCommandDown() || e.mods.isPopupMenu() || !e.mouseWasClicked() || !inEditor(c) || c == &box || box.isParentOf(c))
+            return;
+        auto &f = tips.getFinder();
+        if (!f) return;
+        Found fd = f(*c, e.getPosition());
+        if (fd.param != nullptr) open(*c, fd.param);
+    }
+    void open(juce::Component &c, juce::AudioProcessorParameter *p)
+    {
+        param = p;
+        if (box.getParentComponent() != editor) editor->addChildComponent(box);
+        auto r = editor->getLocalArea(&c, c.getLocalBounds());
+        int w = juce::jlimit(150, 260, r.getWidth() + 60);
+        box.setBounds(juce::Rectangle<int>(r.getCentreX() - w / 2, r.getCentreY() - 18, w, 36).constrainedWithin(editor->getLocalBounds()));
+        box.setText(p->getCurrentValueAsText(), false);
+        openedAt = juce::Time::getMillisecondCounter();
+        box.setVisible(true);
+        box.toFront(true);
+        box.grabKeyboardFocus();
+        box.selectAll();
+    }
+    void apply()
+    {
+        float v;
+        if (param != nullptr && parse(*param, box.getText(), v)) {
+            param->beginChangeGesture();
+            param->setValueNotifyingHost(v);
+            param->endChangeGesture();
+            close();
+        } else
+            box.selectAll();                                  /* (not understood: try again) */
+    }
+    void close()
+    {
+        box.setVisible(false);
+        param = nullptr;
+    }
 };
 
 } // namespace swtd
