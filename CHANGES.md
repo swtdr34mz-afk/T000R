@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: no more click when you turn a knob fast or automation jumps it - every knob now glides over a few milliseconds, and the channel filter, MFX and analog FX fade in and out instead of switching hard.
 
 ## 0.5.6
 <!-- no-announce -->

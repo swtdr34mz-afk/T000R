@@ -476,6 +476,7 @@ Engine::Engine()
 void Engine::prepare(float sampleRate)
 {
     sr = sampleRate;
+    glided = false;
     for (auto &v : voice)
         v.prepare(sr, unitSeed);
     for (auto &s : strip)
@@ -551,10 +552,10 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
 {
     if (ppq1 <= ppq0)
         return;
-    const double swing = (double)gp[G_SWING] * 0.125;     /* the offbeat 16ths, late by up to a third of a 16th */
+    const double swing = (double)gpT[G_SWING] * 0.125;     /* the offbeat 16ths, late by up to a third of a 16th */
     const double msToBeats = bpm / 60000.0;
-    const int fillEvery = FILL_BARS[stepOf(gidx(G_FILL), gp[G_FILL])];
-    const float accLvl = gp[G_ACCENT];
+    const int fillEvery = FILL_BARS[stepOf(gidx(G_FILL), gpT[G_FILL])];
+    const float accLvl = gpT[G_ACCENT];
     long k0 = (long)std::floor(ppq0 * 4.0) - 3, k1 = (long)std::floor(ppq1 * 4.0) + 2;
     if (k0 < 0)
         k0 = 0;
@@ -610,9 +611,9 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
             }
             if (crashBar == bar && inBar == 0 && t == T_CC)
                 st.on = 1, st.prob = 4, st.sub = 1;
-            if (!st.on || tp[t][TP_MUTE] >= 0.5f)
+            if (!st.on || tpT[t][TP_MUTE] >= 0.5f)
                 continue;
-            const double nudge = (double)st.nudge / 12.0 * 0.25 + (double)nudgeMs(tp[t][TP_OFFSIDE]) * msToBeats;
+            const double nudge = (double)st.nudge / 12.0 * 0.25 + (double)nudgeMs(tpT[t][TP_OFFSIDE]) * msToBeats;
             const int sub = std::max(1, (int)st.sub);
             for (int j = 0; j < sub; ++j) {
                 double at = stepBeat + nudge + (double)j * 0.25 / (double)sub;
@@ -747,7 +748,7 @@ void Engine::mfx(float &l, float &r)
     }
 }
 
-void Engine::render(float *L, float *R, int n, float *const *out)
+void Engine::render(float *L, float *R, int n, float *const *out, int base)
 {
     const float revLevel = gp[G_REV_LEVEL];
     const float revFb = 0.72f + 0.26f * gp[G_REV_TIME];
@@ -778,9 +779,12 @@ void Engine::render(float *L, float *R, int n, float *const *out)
         rev[t] = tp[t][TP_REV] * tp[t][TP_REV];
         dly[t] = tp[t][TP_DLY] * tp[t][TP_DLY];
     }
+    const float fa = 1.0f - std::exp(-1.0f / (0.01f * sr));
     size_t e = 0;
+    while (e < evs.size() && evs[e].pos < base)
+        ++e;
     for (int i = 0; i < n; ++i) {
-        while (e < evs.size() && evs[e].pos <= i) {
+        while (e < evs.size() && evs[e].pos <= i + base) {
             const Ev &ev = evs[e++];
             if (ev.track == T_CH)
                 voice[T_OH].choke();
@@ -799,8 +803,17 @@ void Engine::render(float *L, float *R, int n, float *const *out)
                 }
                 continue;
             }
-            if (filterOn[t])
-                x = svf(s.s1, s.s2, x, cut[t], res[t], sr).lp;
+            {
+                const float ft = filterOn[t] ? 1.0f : 0.0f;
+                if (s.fmix < 0.0f)
+                    s.fmix = ft;
+                s.fmix += fa * (ft - s.fmix);
+                if (s.fmix > 1e-4f) {
+                    float y = svf(s.s1, s.s2, x, cut[t], res[t], sr).lp;
+                    x += (y - x) * s.fmix;
+                } else
+                    s.s1 = s.s2 = 0.0f;
+            }
             if (comp[t] > 0.001f) {
                 /* a punchy compressor: fast attack, a release of 80 ms, more squash and more makeup the further up */
                 float a = std::fabs(x);
@@ -873,9 +886,16 @@ void Engine::render(float *L, float *R, int n, float *const *out)
             ml += wl * revLevel;
             mr += wr * revLevel;
         }
-        if (mfxOn)
-            mfx(ml, mr);
-        if (afxOn) {
+        mfxW += fa * ((mfxOn ? 1.0f : 0.0f) - mfxW);
+        afxW += fa * ((afxOn ? 1.0f : 0.0f) - afxW);
+        if (mfxW > 1e-4f) {
+            float wl = ml, wr = mr;
+            mfx(wl, wr);
+            ml += (wl - ml) * mfxW;
+            mr += (wr - mr) * mfxW;
+        }
+        if (afxW > 1e-4f) {
+            const float dryL = ml, dryR = mr;
             /* the analog effect: a state-variable filter - turned left a low-pass closing, right a high-pass opening;
              * in the middle it is out of the way - and a drive into a diode-ish clip */
             float lr[2] = {ml, mr};
@@ -891,8 +911,8 @@ void Engine::render(float *L, float *R, int n, float *const *out)
                 x = sat(x * drv) / std::max(0.5f, sat(drv * 0.6f)) * 0.75f;
                 lr[ch] = x;
             }
-            ml = lr[0];
-            mr = lr[1];
+            ml = dryL + (lr[0] - dryL) * afxW;
+            mr = dryR + (lr[1] - dryR) * afxW;
         }
         /* the analog summing bus: a touch of the second harmonic, the loudest peaks rounded a little, the top end
          * rolling off gently from 17 kHz (the DC the bend makes goes out just below) */
@@ -935,12 +955,12 @@ void Engine::process(float *L, float *R, int n, const Transport &tt, float *cons
         if (morph > 0.0f && isSound(p) && d.steps == 0)
             v += (morphTarget[(size_t)p] - v) * morph;
         if (d.track >= 0)
-            tp[d.track][d.tp] = v;
+            tpT[d.track][d.tp] = v;
         else
-            gp[d.tp] = v;
+            gpT[d.tp] = v;
     }
     {
-        int di = stepOf(gidx(G_DLY_TIME), gp[G_DLY_TIME]);
+        int di = stepOf(gidx(G_DLY_TIME), gpT[G_DLY_TIME]);
         dlyTimeS = (float)(DIV_BEATS[di] * 60.0 / std::max(20.0, tt.bpm));
     }
     evs.clear();
@@ -964,7 +984,28 @@ void Engine::process(float *L, float *R, int n, const Transport &tt, float *cons
     }
     wasPlaying = tt.playing;
     playingNow = tt.playing;
-    render(L, R, n, out);
+    /* in slices of 32: the knobs glide a little each slice */
+    float *oo[2 * NTR];
+    for (int o = 0; o < n; o += 32) {
+        const int m = std::min(32, n - o);
+        glide(m);
+        if (out != nullptr)
+            for (int c = 0; c < 2 * NTR; ++c)
+                oo[c] = out[c] != nullptr ? out[c] + o : nullptr;
+        render(L + o, R + o, m, out != nullptr ? oo : nullptr, o);
+    }
+}
+
+void Engine::glide(int n)
+{
+    const float a = glided ? 1.0f - std::exp(-(float)n / (0.02f * sr)) : 1.0f;
+    glided = true;
+    for (int p = 0; p < numParams(); ++p) {
+        const ParamDef &d = params()[(size_t)p];
+        float &v = d.track >= 0 ? tp[d.track][d.tp] : gp[d.tp];
+        const float t = d.track >= 0 ? tpT[d.track][d.tp] : gpT[d.tp];
+        v = d.steps == 0 ? v + (t - v) * a : t;
+    }
 }
 
 /* ============================================================================ the pattern as text */
