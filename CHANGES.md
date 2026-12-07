@@ -8,6 +8,8 @@ Discord post follow.
 
 ## Unreleased
 - New: Cmd/Ctrl-click a knob and type its value (Enter sets it, Esc or a click elsewhere cancels).
+
+## 0.5.7
 - Fix: no more click when you turn a knob fast or automation jumps it - every knob now glides over a few milliseconds, and the channel filter, MFX and analog FX fade in and out instead of switching hard.
 
 ## 0.5.6
