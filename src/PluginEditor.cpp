@@ -91,6 +91,9 @@ void Bar::presetMenu()
     m.addSeparator();
     m.addItem(10000, "Open the presets folder");
     m.addItem(10001, "Read the presets folder again");
+    m.addSeparator();
+    auto *so = proc.separateOuts();
+    m.addItem(10002, "Separate outs (routed channels leave the stereo mix)", true, so != nullptr && so->getValue() >= 0.5f);
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
                     [this](int r) {
                         if (r == 10000) {
@@ -99,6 +102,10 @@ void Bar::presetMenu()
                             f.startAsProcess();
                         } else if (r == 10001)
                             proc.loadUserPresets();
+                        else if (r == 10002) {
+                            if (auto *p = proc.separateOuts())
+                                p->setValueNotifyingHost(p->getValue() >= 0.5f ? 0.0f : 1.0f);
+                        }
                         else if (r >= 1)
                             proc.setCurrentProgram(r - 1);
                         timerCallback();
