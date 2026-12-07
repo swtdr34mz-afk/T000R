@@ -45,6 +45,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ToorProcessor::createLayout(
     for (int s = 0; s < NSTEP; ++s)
         layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{juce::String::formatted("step_%02d", s + 1), 1},
                                                               "Step " + juce::String(s + 1), false));
+    /* SEPARATE OUTS: a channel with its own output leaves the stereo mix (off: it stays in the mix too, as before) */
+    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"sep_outs", 1}, "Separate Outs", false));
     return layout;
 }
 
@@ -76,6 +78,7 @@ ToorProcessor::ToorProcessor()
     presetLoaded = v;
     presetPattern = patternOf(0);
     setupRemote();
+    sepOuts = apvts.getRawParameterValue("sep_outs");
     for (int s = 0; s < NSTEP; ++s) {
         stepParam[s] = apvts.getParameter(juce::String::formatted("step_%02d", s + 1));
         stepParam[s]->addListener(&stepSync);
@@ -491,8 +494,8 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         }
     }
     /* (a channel stays in the mix and its own output gets a copy: many hosts - Logic and every AU host, Bitwig - count
-     * all outputs as on, routed or not, and the channels would vanish from the mix) */
-    e.outsAlsoMix = true;
+     * all outputs as on, routed or not, and the channels would vanish from the mix) - unless SEPARATE OUTS is on */
+    e.outsAlsoMix = !(sepOuts != nullptr && sepOuts->load() >= 0.5f);
     e.curVar = curVar.load();
     if (fillOnce.exchange(false))
         e.fillOnce = true;

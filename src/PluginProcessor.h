@@ -74,6 +74,7 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     juce::RangedAudioParameter *stepSwitch(int s) const { return stepParam[s]; }
+    juce::RangedAudioParameter *separateOuts() const { return apvts.getParameter("sep_outs"); }
     juce::RangedAudioParameter *param(int p) const { return p >= 0 && p < (int)params.size() ? params[(size_t)p] : nullptr; }
     float value(int p) const { return param(p) != nullptr ? param(p)->getValue() : 0.0f; }
     void setValue(int p, float v);
@@ -127,6 +128,7 @@ private:
     };
     juce::RangedAudioParameter *stepParam[tr::NSTEP] = {};
     std::atomic<int> stepWant[tr::NSTEP];
+    std::atomic<float> *sepOuts = nullptr;
     StepSync stepSync{*this};
     std::atomic<int> currentPreset{0};
     std::vector<float> presetLoaded;
