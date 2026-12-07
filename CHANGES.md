@@ -8,6 +8,9 @@ Discord post follow.
 
 ## Unreleased
 
+<!-- no-announce -->
+- Mac installer: the VST3 now goes into /Library/Audio/Plug-Ins/VST3/SWTDR34MZ (same as P0RT4L); an older copy right in VST3 is removed, so the DAW does not list it twice.
+
 ## 0.5.5
 New: SEPARATE OUTS (in the preset menu, and as a host parameter): a channel routed to its own output leaves the stereo mix and plays only there, after its fader; reverb and delay stay on the main out (thanks to Zelman on Discord)
 
