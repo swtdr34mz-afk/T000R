@@ -4,6 +4,9 @@
  * explodes), the sequencer (a step plays once at any buffer size, LAST, HAT TRICK, mute, the fill and its goal), the
  * pattern's text form, every factory preset (it plays, stays in bounds, is silent while stopped). */
 #include "Engine.h"
+#include <memory>
+#include <string>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -236,6 +239,51 @@ int main()
         CHECK(fin, "%s: not finite", pr.name);
         CHECK(empty || pk > 0.1f, "%s: too quiet (%.3f)", pr.name, pk);
         CHECK(pk <= 1.0f, "%s: clips (%.3f)", pr.name, pk);
+    }
+    /* clicks: every knob jumped while drums ring (each one up and down from its default). Measured as the hiss
+       of the change (the 2nd difference's energy in 1.3 ms windows) in its first 15 ms against the sound's usual (the
+       brighter of before and after, or a quarter of the loudest window before or after) - a click stands out */
+    {
+        std::vector<float> cl(8000), cr(8000);
+        float worst = 0.0f;
+        std::string worstWhat;
+        for (int p = 0; p < numParams(); ++p) {
+            if (params()[(size_t)p].steps != 0)
+                continue;
+            for (int dir = 0; dir < 2; ++dir) {
+                const float def = (params()[(size_t)p].def), to = dir ? (def > 0.5f ? 0.0f : 1.0f) : (def > 0.5f ? 0.2f : 0.8f);
+                auto en = std::make_unique<Engine>();
+                en->prepare(48000.0f);
+                Transport tr;
+                int at = 0;
+                auto go = [&](int n) { for (int k = 0; k < n; k += 64) { int m = std::min(64, n - k); en->process(cl.data() + at, cr.data() + at, m, tr); at += m; } };
+                go(1000);
+                at = 0;
+                (en->hit(0, 1.0f), en->hit(3, 1.0f));
+                go(3008);
+                at = 0;
+                go(1792);
+                en->setParam(p, to);
+                go(4800);
+                const int W = 64;
+                auto hf = [&](int w) { double s = 0; for (int i = std::max(2, w * W); i < (w + 1) * W; ++i) { float a = cl[i] - 2 * cl[i - 1] + cl[i - 2], b = cr[i] - 2 * cr[i - 1] + cr[i - 2]; s += a * a + b * b; } return s; };
+                std::vector<double> bef, aft;
+                for (int q = 0; q < 28; ++q) bef.push_back(hf(q));
+                double burst = 0;
+                for (int q = 28; q < 40; ++q) burst = std::max(burst, hf(q));
+                for (int q = 50; q < 88; ++q) aft.push_back(hf(q));
+                std::sort(bef.begin(), bef.end());
+                std::sort(aft.begin(), aft.end());
+                double usual = std::max({bef[bef.size() / 2], aft[aft.size() / 2], bef.back() / 4, aft.back() / 4}) + 1e-9;
+                float ratio = (float)(burst / usual);
+                bool finite = true;
+                for (int i = 0; i < 6592; ++i) finite = finite && std::isfinite(cl[i]) && std::isfinite(cr[i]);
+                CHECK(finite, "click test: %s gives NaN", params()[(size_t)p].name);
+                if (ratio > worst) { worst = ratio; worstWhat = params()[(size_t)p].name; worstWhat += dir ? " (all the way)" : ""; }
+            }
+        }
+        std::printf("clicks: worst %s %.1f x the sound's usual hiss\n", worstWhat.c_str(), worst);
+        CHECK(worst < 400.0f, "a click: %s, %.1f x the sound's usual hiss", worstWhat.c_str(), worst);
     }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;

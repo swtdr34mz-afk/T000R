@@ -119,12 +119,17 @@ private:
     std::vector<float> param;
     float tp[NTR][NTP] = {};     /* the channels' parameters this block (after morph) */
     float gp[NGLOBAL] = {};
+    float tpT[NTR][NTP] = {};    /* what the knobs ask for: tp/gp glide there (no click when a knob jumps) */
+    float gpT[NGLOBAL] = {};
+    bool glided = false;
+    void glide(int n);
     Voice voice[NTR];
     /* the channels' processing */
     struct Strip {
         float s1 = 0, s2 = 0;            /* the filter */
         float compEnv = 0.0f;
         float lvl = 0.0f;
+        float fmix = -1.0f;              /* the filter's share (it fades in and out: no click) */
     } strip[NTR];
     /* the sequencer */
     uint32_t rnd = 0x9e3779b9u;
@@ -169,9 +174,10 @@ private:
     float dcL = 0, dcR = 0, dcLx = 0, dcRx = 0;
     float busLp[2] = {0, 0}, busA = 0.9f;     /* the summing bus: its top end */
     float sideEnv = 0.0f;
+    float mfxW = 0.0f, afxW = 0.0f;   /* the effects' share (they fade in and out: no click) */
     bool playingNow = false;
     void mfx(float &l, float &r);
-    void render(float *L, float *R, int n, float *const *out);
+    void render(float *L, float *R, int n, float *const *out, int base);
 };
 
 /* the factory presets: sound and pattern */
