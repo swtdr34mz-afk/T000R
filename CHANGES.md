@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+New: DAW mode (in the preset menu) - the sequencer stays quiet and your DAW plays the drums by MIDI notes; DAWLESS as before is the default. Saved with the project. (Thanks Mywpmusic for the idea!)
 
 ## 0.5.8
 - New: Cmd/Ctrl-click a knob and type its value (Enter sets it, Esc or a click elsewhere cancels).
