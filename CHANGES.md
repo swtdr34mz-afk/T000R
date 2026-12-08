@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.5.8
 - New: Cmd/Ctrl-click a knob and type its value (Enter sets it, Esc or a click elsewhere cancels).
 
 ## 0.5.7
