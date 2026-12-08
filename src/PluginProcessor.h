@@ -33,6 +33,7 @@ inline juce::uint32 now()
 class ToorProcessor : public juce::AudioProcessor
 {
 public:
+    std::atomic<bool> dawMode{false};          /* DAWLESS (the sequencer plays) or DAW (it stays quiet: the DAW plays the notes) */
     ToorProcessor();
     ~ToorProcessor() override;
 

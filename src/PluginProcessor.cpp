@@ -439,6 +439,10 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         }
     if (wrapperType == wrapperType_Standalone)
         hostPlay = false;
+    if (dawMode.load()) {                        /* (DAW: the sequencer quiet, the notes play the channels) */
+        hostPlay = false;
+        internalPlay.store(false);
+    }
     if (hostPlay) {
         t.playing = true;
         t.ppq = hostPpq;
@@ -572,6 +576,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("pattern", juce::String(patternToString(pattern())));
     xml->setAttribute("variation", curVar.load());
     xml->setAttribute("preset", currentPreset.load());
+    xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     xml->setAttribute("track", selTrack.load());
@@ -603,6 +608,8 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     studio = xml->getBoolAttribute("studio", false);
     juce::String morph = xml->getStringAttribute("morph");
     int pr = xml->getIntAttribute("preset", 0);
+    dawMode = xml->getStringAttribute("mode", "DAWLESS") == "DAW";
+    xml->removeAttribute("mode");
     for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "morph", "preset"})
         xml->removeAttribute(a);
     stepSync.quiet = true;   /* (the step switches saved with the project: the pattern is what counts) */

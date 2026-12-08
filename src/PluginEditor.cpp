@@ -94,6 +94,7 @@ void Bar::presetMenu()
     m.addSeparator();
     auto *so = proc.separateOuts();
     m.addItem(10002, "Separate outs (routed channels leave the stereo mix)", true, so != nullptr && so->getValue() >= 0.5f);
+    m.addItem(10003, "DAW mode (the sequencer stays quiet, the DAW plays the notes)", true, proc.dawMode.load());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
                     [this](int r) {
                         if (r == 10000) {
@@ -106,6 +107,8 @@ void Bar::presetMenu()
                             if (auto *p = proc.separateOuts())
                                 p->setValueNotifyingHost(p->getValue() >= 0.5f ? 0.0f : 1.0f);
                         }
+                        else if (r == 10003)
+                            proc.dawMode = !proc.dawMode.load();
                         else if (r >= 1)
                             proc.setCurrentProgram(r - 1);
                         timerCallback();
