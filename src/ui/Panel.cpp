@@ -299,6 +299,7 @@ struct Panel::Fader : juce::Component
             cacheScale = sc;
         }
         float m = shadowMargin(capH);
+        g.setOpacity(1.0f);   /* (an image takes the last colour's alpha: the part must not be see-through) */
         g.drawImage(cache, juce::Rectangle<float>(capW + 2 * m, capH + 2 * m).withCentre(c));
     }
     bool hitTest(int x, int y) override
