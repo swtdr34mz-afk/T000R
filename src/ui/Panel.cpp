@@ -72,11 +72,11 @@ inline float layerX0(int t) { return 326.0f + 239.0f * (float)t; }
 inline juce::Rectangle<float> layerTab(int t) { return {layerX0(t), 170.0f, 229.0f, 18.0f}; }
 const float LAYER_ROW[2] = {238.0f, 320.0f};
 inline float layerKnobX(int t, int c) { return layerX0(t) + 38.0f + 76.5f * (float)c; }
-/* the single channels' places, left to right: HC, CH, OH, RC, CC, RS (the hats together, the cymbals next, the rim shot
+/* the single channels' places, left to right: CH, OH, HC, RC, CC, RS (the hats first, the clap, the cymbals, the rim shot
  * at the end) - the channels themselves (MIDI notes, pads, presets) keep their numbers */
 inline int singlePos(int t)
 {
-    static const int P[NTR - NLAYER] = {5, 0, 1, 2, 4, 3};   /* RS, HC, CH, OH, CC, RC */
+    static const int P[NTR - NLAYER] = {5, 2, 0, 1, 4, 3};   /* RS, HC, CH, OH, CC, RC */
     return P[t - NLAYER];
 }
 inline float singleX0(int t) { return 326.0f + 159.4f * (float)singlePos(t); }
@@ -101,11 +101,11 @@ constexpr float ENG_W = 62.0f;
 constexpr float BENCH_Y = 740.0f, BENCH_X0 = 52.0f, BENCH_DX = 72.0f, BENCH_GAP = 60.0f;   /* (the groups spread evenly up to VARIATION) */
 constexpr float VAR_X0 = 1240.0f, VAR_DX = 44.0f;   /* (H ends where the bench's first key starts from the left) */
 constexpr float RULE_Y = 774.0f;
-constexpr float STEP_Y = 846.0f, STEP_NUM_Y = 810.0f, STEP_NAME_Y = 888.0f;
+constexpr float STEP_Y = 852.0f, STEP_NUM_Y = 806.0f, STEP_NAME_Y = 898.0f;
 const float KICK_X[2] = {52.0f, 100.0f};
 inline float stepX(int s) { return 172.0f + 74.0f * (float)s + 14.0f * (float)(s / 4); }
 constexpr float MORPH_X0 = 1387.0f, MORPH_X1 = 1487.0f,   /* (centred on the right column) */
-                 MORPH_Y = 838.0f, STORE_Y = 900.0f;
+                 MORPH_Y = 852.0f, STORE_Y = 912.0f;   /* (on the step keys' line) */
 constexpr float SEQ_LABEL_X = 1210.0f;
 const juce::Point<float> MAKER(1515.0f, 958.0f);
 } // namespace L
@@ -937,7 +937,7 @@ void Panel::build()
 
     /* ---- the bottom: transport, the step keys, MORPH */
     {
-        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 40.0f, 34.0f, "KICK\nOFF", nextSeed());
+        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 42.0f, 42.0f, "KICK\nOFF", nextSeed());
         b->colour = TOXIC;
         b->tip = "KICK OFF";
         b->lit = [this] { return proc.playing() ? 1.0f : 0.0f; };
@@ -946,7 +946,7 @@ void Panel::build()
                 proc.setInternalPlay(true);
         };
         buttons.push_back(b);
-        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 40.0f, 34.0f, "TIME\nOUT", nextSeed());
+        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 42.0f, 42.0f, "TIME\nOUT", nextSeed());
         s->colour = BLOOD_LIT;
         s->tip = "TIME OUT";
         s->lit = [this] { return proc.playing() ? 0.0f : 0.35f; };
@@ -954,7 +954,7 @@ void Panel::build()
         buttons.push_back(s);
     }
     for (int s = 0; s < NSTEP; ++s) {
-        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 42.0f, 38.0f, "", nextSeed());
+        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 58.0f, 50.0f, "", nextSeed());   /* (big: the keys you play most) */
         k->tip = "SEQUENCER STEP";
         k->lit = [this, s] {
             const auto p = proc.pattern();
