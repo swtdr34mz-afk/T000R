@@ -144,7 +144,7 @@ void label(juce::Graphics &g, const juce::String &s, float cx, float cy, float s
 }
 
 const char *const FX_GROUP[5] = {"ACCENT", "REVERB", "DELAY", "MASTER FX", "ANALOG FX"};
-juce::Colour stepColour() { return BLOOD_LIT; }
+juce::Colour stepColour() { return CYAN; }   /* (the step keys light cyan, like the scoreboard) */
 } // namespace
 
 /* ========================================================================================= Knob === */
@@ -492,7 +492,7 @@ struct Panel::Display : juce::Component
         g.setColour(juce::Colour(0xff07060c));
         g.fillRoundedRectangle(b, 3.0f);
         auto win = b.reduced(4.0f);
-        g.setColour(juce::Colour(0xff030504));
+        g.setColour(juce::Colour(0xff020406));
         g.fillRoundedRectangle(win, 2.0f);
         const int cols = (int)((win.getWidth() - 4.0f) / PITCH), rows = (int)((win.getHeight() - 4.0f) / PITCH);
         std::vector<uint8_t> on((size_t)(cols * rows), 0);
@@ -528,7 +528,7 @@ struct Panel::Display : juce::Component
         }
         const float ox = win.getX() + 2.0f + PITCH * 0.5f, oy = win.getY() + 2.0f + PITCH * 0.5f;
         /* the glow of the lit dots, then the dots */
-        g.setColour(TOXIC.withAlpha(0.13f));
+        g.setColour(CYAN.withAlpha(0.13f));
         for (int y = 0; y < rows; ++y)
             for (int x = 0; x < cols; ++x)
                 if (on[(size_t)(y * cols + x)])
@@ -536,11 +536,11 @@ struct Panel::Display : juce::Component
         for (int y = 0; y < rows; ++y)
             for (int x = 0; x < cols; ++x) {
                 bool l = on[(size_t)(y * cols + x)];
-                g.setColour(l ? TOXIC : juce::Colour(0xff10200c));
+                g.setColour(l ? CYAN : juce::Colour(0xff081a20));
                 float r = l ? 1.25f : 1.05f;
                 g.fillEllipse(ox + (float)x * PITCH - r, oy + (float)y * PITCH - r, 2 * r, 2 * r);
                 if (l) {
-                    g.setColour(juce::Colour(0xffe8ffd0).withAlpha(0.7f));
+                    g.setColour(juce::Colour(0xffe0fbff).withAlpha(0.7f));
                     g.fillEllipse(ox + (float)x * PITCH - 0.5f, oy + (float)y * PITCH - 0.6f, 0.9f, 0.9f);
                 }
             }
@@ -988,8 +988,8 @@ void Panel::build()
             case E_ACCENT: return TOXIC;
             case E_PROB: return st.prob < 4 ? juce::Colour(0xffffb020) : stepColour();
             case E_SUB: return st.sub > 1 ? TOXIC : stepColour();
-            case E_OFFSIDE: return st.nudge != 0 ? CYAN : stepColour();
-            default: return s == now ? juce::Colour(0xffffd0c8) : stepColour();
+            case E_OFFSIDE: return st.nudge != 0 ? BLOOD_LIT : stepColour();
+            default: return s == now ? juce::Colour(0xffd8fbff) : stepColour();
             }
         };
         k->onDown = [this, s](const juce::ModifierKeys &m) { stepKey(s, m); };
