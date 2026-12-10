@@ -80,7 +80,11 @@ const float SEL_KNOB_X[2] = {1380.0f, 1494.0f};
 const float SEL_KNOB_Y[3] = {242.0f, 332.0f, 422.0f};
 constexpr float SEL_KEY_Y = 528.0f;
 const float SEL_KEY_X[4] = {1338.0f, 1388.0f, 1462.0f, 1530.0f};
-const juce::Rectangle<float> BADGE(1338.0f, 592.0f, 198.0f, 46.0f);
+const juce::Rectangle<float> BADGE(1338.0f, 562.0f, 198.0f, 46.0f);
+/* the selected channel's sound engine: ANALOG / FM / SAMPLE, the FM type, a sample to load */
+constexpr float ENG_Y = 664.0f;
+const float ENG_X[3] = {1364.0f, 1437.0f, 1510.0f};
+constexpr float ENG_W = 62.0f;
 /* the bench and the step keys */
 constexpr float BENCH_Y = 740.0f, BENCH_X0 = 52.0f, BENCH_DX = 72.0f, BENCH_GAP = 18.0f;
 constexpr float VAR_X0 = 1150.0f, VAR_DX = 44.0f;
@@ -885,6 +889,31 @@ void Panel::build()
             touched(pidx(t, TP_MODEL));
         }
     }, TOXIC);
+    /* the sound engine of the selected channel: ENGINE steps ANALOG -> FM -> SAMPLE, FM TYPE the FM's seven types
+     * (and switches to FM), SAMPLE loads a file (and switches to SAMPLE) */
+    {
+        auto engBtn = [this, &nextSeed](int i, const char *txt, std::function<bool()> isOn, std::function<void()> act) {
+            auto *b = add<Btn>(L::ENG_X[i], L::ENG_Y, L::ENG_W, 22.0f, txt, nextSeed());
+            b->colour = TOXIC;
+            b->lit = [isOn] { return isOn() ? 1.0f : 0.0f; };
+            b->onDown = [act](const juce::ModifierKeys &) { act(); };
+            buttons.push_back(b);
+        };
+        engBtn(0, "ENGINE", [this] { return engineOf(proc.selTrack.load()) != ENG_ANALOG; }, [this] {
+            int t = proc.selTrack.load();
+            setEngine(t, (engineOf(t) + 1) % NENG);
+        });
+        engBtn(1, "FM TYPE", [this] { return engineOf(proc.selTrack.load()) == ENG_FM; }, [this] {
+            int t = proc.selTrack.load(), p = pidx(t, TP_FMTYPE);
+            if (engineOf(t) == ENG_FM)
+                proc.setValue(p, valueOf(p, (stepOf(p, proc.value(p)) + 1) % NFM));
+            setEngine(t, ENG_FM);
+        });
+        engBtn(2, "SAMPLE", [this] {
+            int t = proc.selTrack.load();
+            return engineOf(t) == ENG_SAMPLE && proc.sampleName(t).isNotEmpty();
+        }, [this] { chooseSample(proc.selTrack.load()); });
+    }
     modeBtn(L::SEL_KEY_X[3], L::SEL_KEY_Y, "STUDIO", [this] { return proc.studio.load(); }, [this] {
         proc.studio = !proc.studio.load();
         studio->setVisible(proc.studio.load());
@@ -1045,7 +1074,7 @@ void Panel::trackKey(int t)
             }
     if (studio)
         studio->repaint();
-    message(TR_NAME[t], isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL"));
+    message(TR_NAME[t], engineText(t));
 }
 
 void Panel::varKey(int v)
@@ -1077,6 +1106,49 @@ void Panel::touched(int param)
 {
     lastTouch = param;
     lastTouchAt = toorclock::now();
+}
+
+int Panel::engineOf(int t) const { return stepOf(pidx(t, TP_ENGINE), proc.value(pidx(t, TP_ENGINE))); }
+
+juce::String Panel::engineText(int t) const
+{
+    switch (engineOf(t)) {
+    case ENG_FM: {
+        int p = pidx(t, TP_FMTYPE);
+        return juce::String("FM ") + FM_NAME[stepOf(p, proc.value(p))];
+    }
+    case ENG_SAMPLE: {
+        auto n = proc.sampleName(t);
+        return n.isEmpty() ? juce::String("NO SAMPLE: PRESS SAMPLE") : n.toUpperCase().substring(0, 18);
+    }
+    default:
+        return isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL");
+    }
+}
+
+void Panel::setEngine(int t, int e)
+{
+    int p = pidx(t, TP_ENGINE);
+    proc.setValue(p, valueOf(p, e));
+    message(TR_NAME[t], engineText(t));
+}
+
+void Panel::chooseSample(int t)
+{
+    chooser = std::make_unique<juce::FileChooser>(juce::String("A sample for ") + TR_NAME[t], juce::File(proc.samplePath[t]).getParentDirectory(),
+                                                  "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+    juce::Component::SafePointer<Panel> self(this);
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self, t](const juce::FileChooser &fc) {
+        if (self == nullptr)
+            return;
+        auto f = fc.getResult();
+        if (f == juce::File())
+            return;
+        if (self->proc.loadSample(t, f))
+            self->setEngine(t, ENG_SAMPLE);
+        else
+            self->message(TR_NAME[t], "NOT A SOUND FILE");
+    });
 }
 
 void Panel::message(const juce::String &a, const juce::String &b)
@@ -1323,6 +1395,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         for (int i = 0; i < 6; ++i)
             label(g, CL[i], L::SEL_KNOB_X[i % 2], L::SEL_KNOB_Y[i / 2] + KD_C * 0.5f + 12.0f, 9.5f, 90.0f);
         label(g, "TRACK", (L::SEL_KEY_X[0] + L::SEL_KEY_X[1]) * 0.5f, L::SEL_KEY_Y - 22.0f, 9.5f, 80.0f);
+        label(g, "SOUND ENGINE", L::ENG_X[1], L::ENG_Y - 24.0f, 9.5f, 160.0f);
         drawBadge(g, L::BADGE);
         /* the bench: what the keys do, the pattern, the channel, the variations */
         label(g, "STEP KEYS", L::BENCH_X0 + L::BENCH_DX * 2.5f, L::BENCH_Y - 24.0f, 9.5f, 140.0f);

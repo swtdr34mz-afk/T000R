@@ -50,6 +50,12 @@ struct Transport {
     double bpm = 120.0;
 };
 
+/* a sample of the user's, loaded for a channel (mono, at its own rate) */
+struct SampleData {
+    std::vector<float> d;
+    float rate = 48000.0f;
+    std::string name;
+};
 /* a drum voice: one channel's circuit (both circuits for a layer channel) */
 struct Voice {
     int track = 0;
@@ -72,6 +78,10 @@ struct Voice {
     float metalDet[6] = {1, 1, 1, 1, 1, 1}, metalPw[6] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
     float clapGap[4] = {1, 1, 1, 1};
     float vcaDc = 0.0f, vcaX = 0.0f, vcaPole = 0.998f;
+    const SampleData *sample = nullptr;   /* (the SAMPLE engine's: set by the engine each block) */
+    double spos = 0.0;                    /* (where the sample plays) */
+    float fmHit(const float *p, float kk, float dk, float &ampMax);
+    float sampleHit(float kk, float dk, float &ampMax);
     void prepare(float sampleRate, uint32_t seed);
     void trigger(float velocity, float accent);
     void choke() { if (active) fade = 0.999f; }
@@ -98,6 +108,8 @@ public:
     /* morph: the target sound; the MORPH slider blends the knobs' sound into it */
     std::vector<float> morphTarget;
     bool morphSet = false;
+    /* each channel's sample (the SAMPLE engine): set from the message thread, the old one kept alive by its owner */
+    std::atomic<const SampleData *> samples[NTR];
     float ccFilter = 0.0f;       /* MIDI CC 74: pushes the analog filter around its knob (-1..1) */
     /* a channel with its own output stays in the mix too (most hosts can't say whether an output is really used) */
     bool outsAlsoMix = false;

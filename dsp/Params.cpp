@@ -24,6 +24,13 @@ namespace
 {
 const char *const C_OFFON[] = {"OFF", "ON"};
 const char *const C_MODEL[] = {"ACHT", "NEUN"};
+} // namespace
+const char *const ENG_NAME[NENG] = {"ANALOG", "FM", "SAMPLE"};
+const char *const FM_NAME[NFM] = {"KICK", "SNARE", "TOM", "METAL", "BELL", "WOOD", "GROWL"};
+namespace
+{
+/* each channel's FM type to start from: BD KICK, SD SNARE, toms TOM, RS WOOD, HC WOOD, hats and cymbals METAL, RC BELL */
+const int FM_DEF[NTR] = {FM_KICK, FM_SNARE, FM_TOM, FM_TOM, FM_WOOD, FM_WOOD, FM_METAL, FM_METAL, FM_METAL, FM_BELL};
 const char *const C_FILL[] = {"OFF", "2 BARS", "4 BARS", "8 BARS", "16 BARS"};
 
 const char *const CTRL[NTR][3] = {
@@ -103,6 +110,8 @@ struct Table {
             add(TP_DLY, "dly", "Delay Send", "DLY", 0.0f, K_PCT);
             add(TP_OFFSIDE, "offside", "Offside (Timing)", "OFFSIDE", 0.5f, K_NUDGE);
             add(TP_MUTE, "mute", "Mute", "MUTE", 0.0f, K_ONOFF, 2, C_OFFON);
+            add(TP_ENGINE, "engine", "Engine", "ENGINE", 0.0f, K_CHOICE, NENG, ENG_NAME);
+            add(TP_FMTYPE, "fmtype", "FM Type", "FM TYPE", (float)FM_DEF[t] / (float)(NFM - 1), K_CHOICE, NFM, FM_NAME);
         }
         auto g = [&](int gg, const char *id_, const char *name, const char *label, float def, Kind k, int steps = 0,
                      const char *const *ch = nullptr) {

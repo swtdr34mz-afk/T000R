@@ -122,6 +122,7 @@ void Voice::trigger(float velocity, float accent)
         clapGap[i] = 1.0f + noise() * 0.12f;
     for (int i = 0; i < 22; ++i)
         y[i] = 0.0f;
+    spos = 0.0;
 }
 
 float Voice::process(const float *p)
@@ -152,6 +153,12 @@ float Voice::process(const float *p)
     a909 *= tolLevel[1] * G909[track];
     float out = 0.0f, ampMax = 0.0f;
 
+    const int eng = (int)(p[TP_ENGINE] * (float)(NENG - 1) + 0.5f);
+    if (eng == ENG_FM)
+        out = fmHit(p, kk, dk, ampMax);
+    else if (eng == ENG_SAMPLE)
+        out = sampleHit(kk, dk, ampMax);
+    else
     switch (track) {
     case T_BD: {
         float o = 0.0f;
@@ -416,7 +423,7 @@ float Voice::process(const float *p)
     default:
         break;
     }
-    if (!layer)
+    if (!layer && eng == ENG_ANALOG)
         out *= m909 ? a909 : a808;
     /* the channel's VCA: a transistor stage - a touch of the second harmonic, the peaks rounded, the DC let out -
      * and the faint hiss that comes through while it plays */
@@ -449,6 +456,78 @@ float Voice::process(const float *p)
     return out;
 }
 
+/* FM: a carrier and a modulator (METAL: two, at clangorous ratios), each type its own pitch, ratio, sweep and
+ * envelopes - the digital side next to the circuits. TUNE and DECAY as on the circuits, CTRL 1 the FM's depth. */
+float Voice::fmHit(const float *p, float kk, float dk, float &ampMax)
+{
+    struct Ty { float base, ratio, idx, modDec, ampDec, sweep, sweepT, noise, fb; };
+    static const Ty TY[NFM] = {
+        {48.0f, 1.0f, 3.0f, 0.03f, 0.45f, 3.0f, 0.018f, 0.0f, 0.0f},     /* KICK: a deep sine, swept, a click of FM */
+        {185.0f, 1.48f, 2.5f, 0.05f, 0.18f, 0.6f, 0.01f, 0.6f, 0.0f},    /* SNARE: a body and a noise burst */
+        {110.0f, 1.5f, 1.8f, 0.08f, 0.35f, 0.8f, 0.03f, 0.0f, 0.0f},     /* TOM */
+        {420.0f, 2.37f, 6.0f, 0.25f, 0.3f, 0.0f, 0.01f, 0.15f, 0.3f},    /* METAL: hats and cymbals */
+        {520.0f, 3.5f, 2.2f, 0.35f, 0.38f, 0.0f, 0.01f, 0.0f, 0.0f},       /* BELL */
+        {640.0f, 2.3f, 1.6f, 0.02f, 0.06f, 0.2f, 0.004f, 0.0f, 0.0f},    /* WOOD: blocks, claves */
+        {65.0f, 0.5f, 4.0f, 0.25f, 0.4f, 0.3f, 0.05f, 0.0f, 0.6f},       /* GROWL: a bass with teeth */
+    };
+    int ty = (int)(p[TP_FMTYPE] * (float)(NFM - 1) + 0.5f);
+    ty = ty < 0 ? 0 : (ty >= NFM ? NFM - 1 : ty);
+    const Ty &T = TY[ty];
+    const float dt = 1.0f / sr;
+    const float depth = 0.25f + 1.5f * p[TP_CTRL1];
+    float amp = std::exp(-t / (T.ampDec * dk)) * (t < 0.001f ? t / 0.001f : 1.0f);
+    float menv = std::exp(-t / (T.modDec * dk));
+    float f = T.base * kk * (1.0f + T.sweep * std::exp(-t / T.sweepT));
+    ph[0] += (double)(f * dt);
+    ph[1] += (double)(f * T.ratio * dt);
+    ph[0] -= std::floor(ph[0]);
+    ph[1] -= std::floor(ph[1]);
+    float mod = std::sin(TWO_PI * (float)ph[1] + T.fb * y[0]);
+    y[0] = mod;
+    if (ty == FM_METAL) {
+        ph[2] += (double)(f * 3.73f * dt);
+        ph[2] -= std::floor(ph[2]);
+        mod += 0.8f * std::sin(TWO_PI * (float)ph[2]);
+    }
+    float o = std::sin(TWO_PI * (float)ph[0] + T.idx * depth * menv * mod);
+    if (ty == FM_METAL)
+        o = hp2(y + 2, hp2(y + 4, o, 2400.0f, sr), 3000.0f, sr) * 1.6f;
+    if (T.noise > 0.0f)
+        o += hp2(y + 6, noise(), 1200.0f, sr) * T.noise * std::exp(-t / (0.06f * dk));
+    ampMax = amp;
+    return o * amp * 0.85f * (1.0f + acc * 0.3f);
+}
+
+/* SAMPLE: the user's sample, played at TUNE's pitch; DECAY under its middle shortens it (a quick fade), over it the
+ * whole sample plays */
+float Voice::sampleHit(float kk, float dk, float &ampMax)
+{
+    const SampleData *s = sample;
+    if (s == nullptr || s->d.size() < 2) {
+        ampMax = 0.0f;
+        return 0.0f;
+    }
+    const double len = (double)(s->d.size() - 1);
+    if (spos >= len) {
+        ampMax = 0.0f;
+        return 0.0f;
+    }
+    size_t i = (size_t)spos;
+    float fr = (float)(spos - (double)i);
+    float x = s->d[i] + (s->d[i + 1] - s->d[i]) * fr;
+    spos += (double)(s->rate / sr * kk);
+    float amp = 1.0f;
+    if (dk < 1.0f) {
+        float end = (float)(len / (double)s->rate) * dk;
+        if (t > end)
+            amp = std::exp(-(t - end) / 0.012f);
+    }
+    if (spos + 64.0 > len)   /* (the last few samples fade: no click where it ends) */
+        amp *= (float)((len - spos) / 64.0);
+    ampMax = amp;
+    return x * amp * (1.0f + acc * 0.3f);
+}
+
 /* ============================================================================ the engine */
 bool Variation::empty() const
 {
@@ -465,6 +544,8 @@ Engine::Engine()
     for (int p = 0; p < numParams(); ++p)
         param[(size_t)p] = params()[(size_t)p].def;
     morphTarget = param;
+    for (auto &sm : samples)
+        sm.store(nullptr);
     for (int t = 0; t < NTR; ++t) {
         voice[t].track = t;
         voice[t].rng = 0x1234567u + 7919u * (uint32_t)t;
@@ -795,6 +876,7 @@ void Engine::render(float *L, float *R, int n, float *const *out, int base)
         for (int t = 0; t < NTR; ++t) {
             Voice &v = voice[t];
             Strip &s = strip[t];
+            v.sample = samples[t].load(std::memory_order_acquire);
             float x = v.active ? v.process(tp[t]) : 0.0f;
             if (x == 0.0f && s.compEnv < 1e-5f && std::fabs(s.s1) < 1e-6f && std::fabs(s.s2) < 1e-6f) {
                 if (out != nullptr && out[2 * t] != nullptr) {

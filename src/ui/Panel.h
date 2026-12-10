@@ -48,6 +48,12 @@ public:
     void message(const juce::String &a, const juce::String &b = {});
     void stepKey(int s, const juce::ModifierKeys &mods);
     void trackKey(int t);
+    /* the selected channel's sound engine (ANALOG / FM / SAMPLE) */
+    int engineOf(int t) const;
+    juce::String engineText(int t) const;
+    void setEngine(int t, int e);
+    void chooseSample(int t);
+    std::unique_ptr<juce::FileChooser> chooser;
     void varKey(int v);
     ToorProcessor &proc;
 
