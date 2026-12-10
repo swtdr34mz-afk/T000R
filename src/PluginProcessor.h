@@ -110,6 +110,13 @@ public:
     std::atomic<float> masterLevel{0.0f};
     std::atomic<float> bpmNow{120.0f};
 
+    /* the SAMPLE engine: each channel's sample (a WAV / AIFF / FLAC / MP3 / OGG of the user's; its path saved with the
+     * project and in presets - a file that has gone missing leaves the channel quiet, the path kept) */
+    bool loadSample(int track, const juce::File &f);   /* the message thread; false: not a sound file */
+    void clearSample(int track);
+    juce::String sampleName(int track) const;          /* "" none, else the file's name ("(missing) ..." when gone) */
+    juce::String samplePath[tr::NTR];
+
     /* the phone remote (swtd-remote/): KICK OFF, the variations, FILL IN, swing, accent, tempo, MORPH, the mutes, the
      * ten faders, the master and the presets from a phone on the Wi-Fi */
     swtd::remote::Remote remote{"T000R!", juce::Colour(0xff7ad83a), this};
@@ -117,6 +124,9 @@ public:
 
 private:
     std::unique_ptr<tr::Engine> engine;
+    /* (every sample ever loaded stays alive till the plugin goes: the audio thread may still be playing an old one) */
+    std::vector<std::shared_ptr<tr::SampleData>> sampleStore;
+    juce::String sampleMissing[tr::NTR];
     std::vector<juce::RangedAudioParameter *> params;
     /* the step keys as host switches (see createLayout) */
     struct StepSync : juce::Timer, juce::AudioProcessorParameter::Listener {
@@ -144,6 +154,7 @@ private:
         juce::String name;
         std::vector<float> v;
         tr::Pattern pat;
+        juce::String samples[tr::NTR];   /* (the SAMPLE engine's files: their paths) */
     };
     std::vector<UserPreset> userPresets;
 

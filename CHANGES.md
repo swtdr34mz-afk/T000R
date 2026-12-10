@@ -7,6 +7,10 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- [minor] New: every channel has a SOUND ENGINE – ANALOG (the 808/909 circuits as before), FM or SAMPLE (in SELECTED CHANNEL)
+- New: FM with seven types – KICK, SNARE, TOM, METAL, BELL, WOOD, GROWL; TUNE and DECAY as always, CTRL 1 sets the FM depth
+- New: load your own samples (WAV, AIFF, FLAC, MP3, OGG) on any channel – TUNE sets the pitch, DECAY below the middle shortens it; saved with the project and in your presets
+- Panel: the single channels now read CLOSED HH, OPEN HH, HAND CLAP, RIDE, CRASH, RIM SHOT from left to right (the mixer follows); knobs and keys spread evenly and centred in every group; bigger step keys, lit in cyan like the scoreboard; a longer MORPH fader with a proper slot and scale
 
 ## 0.5.10
 - Fix: knobs and caps are fully solid - nothing shows through them anymore.

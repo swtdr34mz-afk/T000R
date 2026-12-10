@@ -25,6 +25,7 @@ enum TrackParam {
     TP_TUNE, TP_DECAY, TP_CTRL1, TP_CTRL2, TP_CTRL3, TP_MIX,   /* (CTRL2, CTRL3, MIX: the layer channels only) */
     TP_MODEL,                                                  /* (the single channels only: 808 / 909) */
     TP_LEVEL, TP_CUTOFF, TP_RESO, TP_COMP, TP_PAN, TP_REV, TP_DLY, TP_OFFSIDE, TP_MUTE,
+    TP_ENGINE, TP_FMTYPE,                                      /* (every channel: ANALOG / FM / SAMPLE, the FM type) */
     NTP
 };
 bool trackHas(int t, int tp);
@@ -64,6 +65,11 @@ int gidx(int g);
 /* the parameters that make the sound (morph, presets): all but the tempo, morph and the mutes */
 bool isSound(int p);
 
+/* the sound engines of a channel: its analog circuits, FM (seven types), or a sample of the user's */
+enum EngineKind { ENG_ANALOG, ENG_FM, ENG_SAMPLE, NENG };
+extern const char *const ENG_NAME[NENG];
+enum FmType { FM_KICK, FM_SNARE, FM_TOM, FM_METAL, FM_BELL, FM_WOOD, FM_GROWL, NFM };
+extern const char *const FM_NAME[NFM];
 /* the master effect's types */
 enum MfxType { MFX_ISOLATOR, MFX_CRUSHER, MFX_SATURATOR, MFX_FLANGER, MFX_PHASER, MFX_VINYL, NMFX };
 extern const char *const MFX_NAME[NMFX];

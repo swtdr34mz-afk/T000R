@@ -47,12 +47,17 @@ const juce::Rectangle<float> DISPLAY(696.0f, 16.0f, 208.0f, 119.0f);
 constexpr float LOGO_X = 150.0f, LOGO_Y = 66.0f, NAME_X = 440.0f;
 constexpr float HEAD_Y = 74.0f;
 const float HEAD_KNOB_X[3] = {1070.0f, 1150.0f, 1230.0f};
-const float HEAD_KEY_X[3] = {1350.0f, 1440.0f, 1512.0f};
+const float HEAD_KEY_X[3] = {1365.0f, 1437.0f, 1509.0f};   /* (even, centred on the right column) */
 /* the effects' column */
 const juce::Rectangle<float> FX_RECT(24.0f, 160.0f, 276.0f, 540.0f);
 const float FX_Y0[5] = {170.0f, 276.0f, 382.0f, 488.0f, 594.0f};
 constexpr float FX_KNOB_DY = 54.0f;
-const float FX_COL[4] = {64.0f, 130.0f, 196.0f, 262.0f};
+/* a group's knobs and keys centred in the column: ACCENT 2, REVERB 2, DELAY 3, MASTER FX 4, ANALOG FX 3 */
+inline float fxX(int group, int col)
+{
+    static const int N[5] = {2, 2, 3, 4, 3};
+    return FX_RECT.getCentreX() + ((float)col - (float)(N[group] - 1) * 0.5f) * 66.0f;
+}
 inline juce::Rectangle<float> fxTab(int i) { return {FX_RECT.getX() + 8.0f, FX_Y0[i], FX_RECT.getWidth() - 16.0f, 17.0f}; }
 struct FxKnob {
     int group, col, g;
@@ -67,28 +72,40 @@ inline float layerX0(int t) { return 326.0f + 239.0f * (float)t; }
 inline juce::Rectangle<float> layerTab(int t) { return {layerX0(t), 170.0f, 229.0f, 18.0f}; }
 const float LAYER_ROW[2] = {238.0f, 320.0f};
 inline float layerKnobX(int t, int c) { return layerX0(t) + 38.0f + 76.5f * (float)c; }
-inline float singleX0(int t) { return 326.0f + 159.4f * (float)(t - NLAYER); }
+/* the single channels' places, left to right: CH, OH, HC, RC, CC, RS (the hats first, the clap, the cymbals, the rim shot
+ * at the end) - the channels themselves (MIDI notes, pads, presets) keep their numbers */
+inline int singlePos(int t)
+{
+    static const int P[NTR - NLAYER] = {5, 2, 0, 1, 4, 3};   /* RS, HC, CH, OH, CC, RC */
+    return P[t - NLAYER];
+}
+inline float singleX0(int t) { return 326.0f + 159.4f * (float)singlePos(t); }
 inline juce::Rectangle<float> singleTab(int t) { return {singleX0(t), 378.0f, 148.0f, 16.0f}; }
 constexpr float SINGLE_ROW = 440.0f;
 inline float singleKnobX(int t, int c) { return singleX0(t) + 26.0f + 48.0f * (float)c; }
 const juce::Rectangle<float> MIXER_TAB(326.0f, 494.0f, 944.0f, 16.0f);
 constexpr float FADER_Y0 = 540.0f, FADER_Y1 = 638.0f, TRACKKEY_Y = 676.0f;
-inline float faderX(int t) { return 366.0f + 98.0f * (float)t; }
+inline float faderX(int t) { return 366.0f + 98.0f * (float)(isLayer(t) ? t : NLAYER + singlePos(t)); }
 /* the selected channel */
 const juce::Rectangle<float> SEL_TAB(1306.0f, 170.0f, 262.0f, 18.0f);
 const float SEL_KNOB_X[2] = {1380.0f, 1494.0f};
 const float SEL_KNOB_Y[3] = {242.0f, 332.0f, 422.0f};
 constexpr float SEL_KEY_Y = 528.0f;
-const float SEL_KEY_X[4] = {1338.0f, 1388.0f, 1462.0f, 1530.0f};
-const juce::Rectangle<float> BADGE(1338.0f, 592.0f, 198.0f, 46.0f);
+const float SEL_KEY_X[4] = {1355.0f, 1405.0f, 1469.0f, 1519.0f};   /* (two pairs, centred on the column) */
+const juce::Rectangle<float> BADGE(1338.0f, 562.0f, 198.0f, 46.0f);
+/* the selected channel's sound engine: ANALOG / FM / SAMPLE, the FM type, a sample to load */
+constexpr float ENG_Y = 664.0f;
+const float ENG_X[3] = {1364.0f, 1437.0f, 1510.0f};
+constexpr float ENG_W = 62.0f;
 /* the bench and the step keys */
-constexpr float BENCH_Y = 740.0f, BENCH_X0 = 52.0f, BENCH_DX = 72.0f, BENCH_GAP = 18.0f;
-constexpr float VAR_X0 = 1150.0f, VAR_DX = 44.0f;
+constexpr float BENCH_Y = 740.0f, BENCH_X0 = 52.0f, BENCH_DX = 72.0f, BENCH_GAP = 60.0f;   /* (the groups spread evenly up to VARIATION) */
+constexpr float VAR_X0 = 1240.0f, VAR_DX = 44.0f;   /* (H ends where the bench's first key starts from the left) */
 constexpr float RULE_Y = 774.0f;
-constexpr float STEP_Y = 846.0f, STEP_NUM_Y = 810.0f, STEP_NAME_Y = 888.0f;
+constexpr float STEP_Y = 852.0f, STEP_NUM_Y = 806.0f, STEP_NAME_Y = 898.0f;
 const float KICK_X[2] = {52.0f, 100.0f};
 inline float stepX(int s) { return 172.0f + 74.0f * (float)s + 14.0f * (float)(s / 4); }
-constexpr float MORPH_X0 = 1410.0f, MORPH_X1 = 1530.0f, MORPH_Y = 838.0f, STORE_Y = 900.0f;
+constexpr float MORPH_X0 = 1392.0f, MORPH_X1 = 1538.0f,   /* (long, centred between step 16 and the edge) */
+                 MORPH_Y = 852.0f, STORE_Y = 912.0f;   /* (on the step keys' line) */
 constexpr float SEQ_LABEL_X = 1210.0f;
 const juce::Point<float> MAKER(1515.0f, 958.0f);
 } // namespace L
@@ -127,7 +144,7 @@ void label(juce::Graphics &g, const juce::String &s, float cx, float cy, float s
 }
 
 const char *const FX_GROUP[5] = {"ACCENT", "REVERB", "DELAY", "MASTER FX", "ANALOG FX"};
-juce::Colour stepColour() { return BLOOD_LIT; }
+juce::Colour stepColour() { return CYAN; }   /* (the step keys light cyan, like the scoreboard) */
 } // namespace
 
 /* ========================================================================================= Knob === */
@@ -263,7 +280,7 @@ struct Panel::Fader : juce::Component
         param = pn.proc.param(p);
         len = from.getDistanceFrom(to);
         if (horiz)
-            capW = 22.0f, capH = 32.0f;
+            capW = 26.0f, capH = 34.0f;   /* (a crossfader's cap: its grip line along it, across the slot) */
         float m = shadowMargin(capH) + 2.0f;
         auto r = juce::Rectangle<float>(from, to).expanded(capW * 0.5f + m, capH * 0.5f + m);
         setBounds(r.getSmallestIntegerContainer());
@@ -295,11 +312,11 @@ struct Panel::Fader : juce::Component
         const float density = physScale(g);
         if (dfui::stale(cache, cacheScale, density)) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = dfui::renderFaderCap(capW, capH, seed, sc, red ? ICE : BLOOD_LIT, red);
+            cache = dfui::renderFaderCap(capW, capH, seed, sc, red ? ICE : BLOOD_LIT, red, horizontal);
             cacheScale = sc;
         }
-        float m = shadowMargin(capH);
         g.setOpacity(1.0f);   /* (an image takes the last colour's alpha: the part must not be see-through) */
+        float m = shadowMargin(capH);
         g.drawImage(cache, juce::Rectangle<float>(capW + 2 * m, capH + 2 * m).withCentre(c));
     }
     bool hitTest(int x, int y) override
@@ -475,7 +492,7 @@ struct Panel::Display : juce::Component
         g.setColour(juce::Colour(0xff07060c));
         g.fillRoundedRectangle(b, 3.0f);
         auto win = b.reduced(4.0f);
-        g.setColour(juce::Colour(0xff030504));
+        g.setColour(juce::Colour(0xff020406));
         g.fillRoundedRectangle(win, 2.0f);
         const int cols = (int)((win.getWidth() - 4.0f) / PITCH), rows = (int)((win.getHeight() - 4.0f) / PITCH);
         std::vector<uint8_t> on((size_t)(cols * rows), 0);
@@ -511,7 +528,7 @@ struct Panel::Display : juce::Component
         }
         const float ox = win.getX() + 2.0f + PITCH * 0.5f, oy = win.getY() + 2.0f + PITCH * 0.5f;
         /* the glow of the lit dots, then the dots */
-        g.setColour(TOXIC.withAlpha(0.13f));
+        g.setColour(CYAN.withAlpha(0.13f));
         for (int y = 0; y < rows; ++y)
             for (int x = 0; x < cols; ++x)
                 if (on[(size_t)(y * cols + x)])
@@ -519,11 +536,11 @@ struct Panel::Display : juce::Component
         for (int y = 0; y < rows; ++y)
             for (int x = 0; x < cols; ++x) {
                 bool l = on[(size_t)(y * cols + x)];
-                g.setColour(l ? TOXIC : juce::Colour(0xff10200c));
+                g.setColour(l ? CYAN : juce::Colour(0xff081a20));
                 float r = l ? 1.25f : 1.05f;
                 g.fillEllipse(ox + (float)x * PITCH - r, oy + (float)y * PITCH - r, 2 * r, 2 * r);
                 if (l) {
-                    g.setColour(juce::Colour(0xffe8ffd0).withAlpha(0.7f));
+                    g.setColour(juce::Colour(0xffe0fbff).withAlpha(0.7f));
                     g.fillEllipse(ox + (float)x * PITCH - 0.5f, oy + (float)y * PITCH - 0.6f, 0.9f, 0.9f);
                 }
             }
@@ -655,14 +672,14 @@ void Panel::build()
     /* ---- the effects: a column on the left, one group under the other */
     {
         const float y0 = L::FX_Y0[0] + L::FX_KNOB_DY;
-        auto *b = add<Btn>(L::FX_COL[0], y0, 30.0f, 22.0f, "STEP", nextSeed());
+        auto *b = add<Btn>(L::fxX(0, 0), y0, 30.0f, 22.0f, "STEP", nextSeed());
         b->tip = "ACCENT STEP";
         b->lit = [this] { return edit == E_ACCENT ? 1.0f : 0.0f; };
         b->onDown = [this](const juce::ModifierKeys &) { edit = edit == E_ACCENT ? E_NONE : E_ACCENT; mode = M_STEP; message("ACCENT STEPS", edit == E_ACCENT ? "KEYS: ACCENTS" : ""); };
         buttons.push_back(b);
     }
     for (auto &t : L::FX_KNOBS)
-        knobs.push_back(add<Knob>(*this, t.param(), L::FX_COL[t.col], L::FX_Y0[t.group] + L::FX_KNOB_DY, KD_TOP, nextSeed()));
+        knobs.push_back(add<Knob>(*this, t.param(), L::fxX(t.group, t.col), L::FX_Y0[t.group] + L::FX_KNOB_DY, KD_TOP, nextSeed()));
     auto onButton = [this, &nextSeed](float x, float y, int param, const juce::String &txt, juce::Colour c) {
         auto *b = add<Btn>(x, y, 30.0f, 22.0f, txt, nextSeed());
         b->colour = c;
@@ -672,11 +689,11 @@ void Panel::build()
         buttons.push_back(b);
         return b;
     };
-    onButton(L::FX_COL[0], L::FX_Y0[3] + L::FX_KNOB_DY - 9.0f, gidx(G_MFX_ON), "ON", TOXIC);
-    onButton(L::FX_COL[0], L::FX_Y0[4] + L::FX_KNOB_DY, gidx(G_AFX_ON), "ON", TOXIC);
+    onButton(L::fxX(3, 0), L::FX_Y0[3] + L::FX_KNOB_DY - 9.0f, gidx(G_MFX_ON), "ON", TOXIC);
+    onButton(L::fxX(4, 0), L::FX_Y0[4] + L::FX_KNOB_DY, gidx(G_AFX_ON), "ON", TOXIC);
     {
         /* MASTER FX's type: a click on its name under ON */
-        auto *b = add<Btn>(L::FX_COL[0], L::FX_Y0[3] + L::FX_KNOB_DY + 15.0f, 30.0f, 12.0f, "TYPE", nextSeed());
+        auto *b = add<Btn>(L::fxX(3, 0), L::FX_Y0[3] + L::FX_KNOB_DY + 15.0f, 30.0f, 12.0f, "TYPE", nextSeed());
         b->tip = "MASTER FX TYPE";
         b->onDown = [this](const juce::ModifierKeys &) {
             juce::PopupMenu m;
@@ -885,6 +902,31 @@ void Panel::build()
             touched(pidx(t, TP_MODEL));
         }
     }, TOXIC);
+    /* the sound engine of the selected channel: ENGINE steps ANALOG -> FM -> SAMPLE, FM TYPE the FM's seven types
+     * (and switches to FM), SAMPLE loads a file (and switches to SAMPLE) */
+    {
+        auto engBtn = [this, &nextSeed](int i, const char *txt, std::function<bool()> isOn, std::function<void()> act) {
+            auto *b = add<Btn>(L::ENG_X[i], L::ENG_Y, L::ENG_W, 22.0f, txt, nextSeed());
+            b->colour = TOXIC;
+            b->lit = [isOn] { return isOn() ? 1.0f : 0.0f; };
+            b->onDown = [act](const juce::ModifierKeys &) { act(); };
+            buttons.push_back(b);
+        };
+        engBtn(0, "ENGINE", [this] { return engineOf(proc.selTrack.load()) != ENG_ANALOG; }, [this] {
+            int t = proc.selTrack.load();
+            setEngine(t, (engineOf(t) + 1) % NENG);
+        });
+        engBtn(1, "FM TYPE", [this] { return engineOf(proc.selTrack.load()) == ENG_FM; }, [this] {
+            int t = proc.selTrack.load(), p = pidx(t, TP_FMTYPE);
+            if (engineOf(t) == ENG_FM)
+                proc.setValue(p, valueOf(p, (stepOf(p, proc.value(p)) + 1) % NFM));
+            setEngine(t, ENG_FM);
+        });
+        engBtn(2, "SAMPLE", [this] {
+            int t = proc.selTrack.load();
+            return engineOf(t) == ENG_SAMPLE && proc.sampleName(t).isNotEmpty();
+        }, [this] { chooseSample(proc.selTrack.load()); });
+    }
     modeBtn(L::SEL_KEY_X[3], L::SEL_KEY_Y, "STUDIO", [this] { return proc.studio.load(); }, [this] {
         proc.studio = !proc.studio.load();
         studio->setVisible(proc.studio.load());
@@ -895,7 +937,7 @@ void Panel::build()
 
     /* ---- the bottom: transport, the step keys, MORPH */
     {
-        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 40.0f, 34.0f, "KICK\nOFF", nextSeed());
+        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 42.0f, 42.0f, "KICK\nOFF", nextSeed());
         b->colour = TOXIC;
         b->tip = "KICK OFF";
         b->lit = [this] { return proc.playing() ? 1.0f : 0.0f; };
@@ -904,7 +946,7 @@ void Panel::build()
                 proc.setInternalPlay(true);
         };
         buttons.push_back(b);
-        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 40.0f, 34.0f, "TIME\nOUT", nextSeed());
+        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 42.0f, 42.0f, "TIME\nOUT", nextSeed());
         s->colour = BLOOD_LIT;
         s->tip = "TIME OUT";
         s->lit = [this] { return proc.playing() ? 0.0f : 0.35f; };
@@ -912,7 +954,7 @@ void Panel::build()
         buttons.push_back(s);
     }
     for (int s = 0; s < NSTEP; ++s) {
-        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 42.0f, 38.0f, "", nextSeed());
+        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 58.0f, 50.0f, "", nextSeed());   /* (big: the keys you play most) */
         k->tip = "SEQUENCER STEP";
         k->lit = [this, s] {
             const auto p = proc.pattern();
@@ -946,8 +988,8 @@ void Panel::build()
             case E_ACCENT: return TOXIC;
             case E_PROB: return st.prob < 4 ? juce::Colour(0xffffb020) : stepColour();
             case E_SUB: return st.sub > 1 ? TOXIC : stepColour();
-            case E_OFFSIDE: return st.nudge != 0 ? CYAN : stepColour();
-            default: return s == now ? juce::Colour(0xffffd0c8) : stepColour();
+            case E_OFFSIDE: return st.nudge != 0 ? BLOOD_LIT : stepColour();
+            default: return s == now ? juce::Colour(0xffd8fbff) : stepColour();
             }
         };
         k->onDown = [this, s](const juce::ModifierKeys &m) { stepKey(s, m); };
@@ -1045,7 +1087,7 @@ void Panel::trackKey(int t)
             }
     if (studio)
         studio->repaint();
-    message(TR_NAME[t], isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL"));
+    message(TR_NAME[t], engineText(t));
 }
 
 void Panel::varKey(int v)
@@ -1077,6 +1119,49 @@ void Panel::touched(int param)
 {
     lastTouch = param;
     lastTouchAt = toorclock::now();
+}
+
+int Panel::engineOf(int t) const { return stepOf(pidx(t, TP_ENGINE), proc.value(pidx(t, TP_ENGINE))); }
+
+juce::String Panel::engineText(int t) const
+{
+    switch (engineOf(t)) {
+    case ENG_FM: {
+        int p = pidx(t, TP_FMTYPE);
+        return juce::String("FM ") + FM_NAME[stepOf(p, proc.value(p))];
+    }
+    case ENG_SAMPLE: {
+        auto n = proc.sampleName(t);
+        return n.isEmpty() ? juce::String("NO SAMPLE: PRESS SAMPLE") : n.toUpperCase().substring(0, 18);
+    }
+    default:
+        return isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL");
+    }
+}
+
+void Panel::setEngine(int t, int e)
+{
+    int p = pidx(t, TP_ENGINE);
+    proc.setValue(p, valueOf(p, e));
+    message(TR_NAME[t], engineText(t));
+}
+
+void Panel::chooseSample(int t)
+{
+    chooser = std::make_unique<juce::FileChooser>(juce::String("A sample for ") + TR_NAME[t], juce::File(proc.samplePath[t]).getParentDirectory(),
+                                                  "*.wav;*.aif;*.aiff;*.flac;*.mp3;*.ogg");
+    juce::Component::SafePointer<Panel> self(this);
+    chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [self, t](const juce::FileChooser &fc) {
+        if (self == nullptr)
+            return;
+        auto f = fc.getResult();
+        if (f == juce::File())
+            return;
+        if (self->proc.loadSample(t, f))
+            self->setEngine(t, ENG_SAMPLE);
+        else
+            self->message(TR_NAME[t], "NOT A SOUND FILE");
+    });
 }
 
 void Panel::message(const juce::String &a, const juce::String &b)
@@ -1266,7 +1351,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             bar(L::fxTab(i), FX_GROUP[i], BLOOD, 10.5f);
         const char *FXL[] = {"LEVEL", "LEVEL", "TIME", "LEVEL", "TIME", "FEEDBACK", "CTRL 1", "CTRL 2", "CTRL 3", "FILTER", "DRIVE"};
         for (int i = 0; i < (int)(sizeof(L::FX_KNOBS) / sizeof(L::FX_KNOBS[0])); ++i)
-            label(g, FXL[i], L::FX_COL[L::FX_KNOBS[i].col], L::FX_Y0[L::FX_KNOBS[i].group] + L::FX_KNOB_DY + KD_TOP * 0.5f + 11.0f, 9.5f, 62.0f);
+            label(g, FXL[i], L::fxX(L::FX_KNOBS[i].group, L::FX_KNOBS[i].col), L::FX_Y0[L::FX_KNOBS[i].group] + L::FX_KNOB_DY + KD_TOP * 0.5f + 11.0f, 9.5f, 62.0f);
         /* the line-up: the channels' bars and knob names */
         for (int t = 0; t < NTR; ++t) {
             if (isLayer(t)) {
@@ -1323,6 +1408,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         for (int i = 0; i < 6; ++i)
             label(g, CL[i], L::SEL_KNOB_X[i % 2], L::SEL_KNOB_Y[i / 2] + KD_C * 0.5f + 12.0f, 9.5f, 90.0f);
         label(g, "TRACK", (L::SEL_KEY_X[0] + L::SEL_KEY_X[1]) * 0.5f, L::SEL_KEY_Y - 22.0f, 9.5f, 80.0f);
+        label(g, "SOUND ENGINE", L::ENG_X[1], L::ENG_Y - 24.0f, 9.5f, 160.0f);
         drawBadge(g, L::BADGE);
         /* the bench: what the keys do, the pattern, the channel, the variations */
         label(g, "STEP KEYS", L::BENCH_X0 + L::BENCH_DX * 2.5f, L::BENCH_Y - 24.0f, 9.5f, 140.0f);
@@ -1334,16 +1420,27 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             g.drawLine(30.0f, L::RULE_Y + (float)k * 4.0f, (float)W - 30.0f, L::RULE_Y + (float)k * 4.0f, 1.0f);
         }
         /* MORPH */
-        label(g, "MORPH", (L::MORPH_X0 + L::MORPH_X1) * 0.5f, L::MORPH_Y - 26.0f, 10.5f, 80.0f);
-        g.setColour(juce::Colour(0xff0a0a10));
-        g.fillRoundedRectangle(L::MORPH_X0 - 4.0f, L::MORPH_Y - 2.6f, L::MORPH_X1 - L::MORPH_X0 + 8.0f, 5.2f, 2.0f);
-        g.setColour(ICE);
-        for (int k = 0; k <= 16; ++k) {
-            float x = L::MORPH_X0 + (L::MORPH_X1 - L::MORPH_X0) * (float)k / 16.0f;
-            g.drawLine(x, L::MORPH_Y - 15.0f, x, L::MORPH_Y - (k % 4 == 0 ? 9.0f : 11.5f), 0.8f);
+        label(g, "MORPH", (L::MORPH_X0 + L::MORPH_X1) * 0.5f, L::MORPH_Y - 40.0f, 10.5f, 80.0f);
+        {
+            /* the slot as the mixer's: cut into the panel, its lower lip catching the light, a groove inside; the
+               scale above (every quarter longer, the middle longest) and below */
+            const float x0 = L::MORPH_X0, x1 = L::MORPH_X1, y = L::MORPH_Y, ln = x1 - x0;
+            g.setColour(juce::Colours::white.withAlpha(0.22f));
+            g.fillRoundedRectangle(x0 - 4.0f, y - 3.0f, ln + 9.2f, 7.4f, 2.6f);
+            g.setColour(juce::Colour(0xff0a0a10));
+            g.fillRoundedRectangle(x0 - 4.6f, y - 3.4f, ln + 9.0f, 6.0f, 2.4f);
+            g.setColour(juce::Colour(0xff2a2c36));
+            g.fillRect(x0 - 2.0f, y - 0.6f, ln + 4.0f, 1.2f);
+            for (int k = 0; k <= 16; ++k) {
+                float x = x0 + ln * (float)k / 16.0f;
+                float wd = k == 8 ? 9.0f : (k % 4 == 0 ? 6.5f : 4.0f);
+                g.setColour(k % 4 == 0 ? ICE : ICE_SOFT);
+                g.drawLine(x, y - 12.0f - wd, x, y - 12.0f, k % 4 == 0 ? 1.0f : 0.7f);
+                g.drawLine(x, y + 12.0f, x, y + 12.0f + wd * 0.6f, 0.7f);
+            }
         }
-        text(g, "A", L::MORPH_X0 - 22.0f, L::MORPH_Y + 1.0f, 9.0f, ICE, true, 14.0f);
-        text(g, "B", L::MORPH_X1 + 22.0f, L::MORPH_Y + 1.0f, 9.0f, ICE, true, 14.0f);
+        text(g, "A", L::MORPH_X0 - 24.0f, L::MORPH_Y, 11.0f, ICE, true, 16.0f);
+        text(g, "B", L::MORPH_X1 + 24.0f, L::MORPH_Y, 11.0f, ICE, true, 16.0f);
         /* the step keys: the numbers (each fourth in a red box), the drums for PAD PLAY */
         for (int s = 0; s < NSTEP; ++s) {
             float x = L::stepX(s);

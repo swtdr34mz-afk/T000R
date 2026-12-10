@@ -99,6 +99,66 @@ int main()
                 CHECK(tail < 0.003f, "%s %s at %.0f: does not end (%.4f)", TR_SHORT[c], m ? "909" : "808", sr, tail);
             }
 
+    /* FM: every type on every channel - it sounds, stays finite, under clipping, and ends */
+    for (int c = 0; c < NTR; ++c)
+        for (int ty = 0; ty < NFM; ++ty) {
+            const float sr = 48000.0f;
+            Engine e;
+            e.prepare(sr);
+            e.setParam(pidx(c, TP_ENGINE), valueOf(pidx(c, TP_ENGINE), ENG_FM));
+            e.setParam(pidx(c, TP_FMTYPE), valueOf(pidx(c, TP_FMTYPE), ty));
+            e.setParam(pidx(c, TP_CTRL1), 1.0f);
+            e.setParam(pidx(c, TP_DECAY), 1.0f);
+            e.hit(c, 1.0f);
+            std::vector<float> l, r;
+            run(e, l, r, (int)(sr * 12.0f), Transport(), 256, sr);
+            float peak = 0.0f, tail = 0.0f;
+            bool finite = true;
+            for (size_t i = 0; i < l.size(); ++i) {
+                finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]);
+                peak = std::max(peak, std::fabs(l[i]));
+                if (i > l.size() * 3 / 4)
+                    tail = std::max(tail, std::fabs(l[i]));
+            }
+            CHECK(finite, "FM %s on %s: not finite", FM_NAME[ty], TR_SHORT[c]);
+            CHECK(peak > 0.05f, "FM %s on %s: too quiet (%.3f)", FM_NAME[ty], TR_SHORT[c], peak);
+            CHECK(peak < 1.0f, "FM %s on %s: clips (%.3f)", FM_NAME[ty], TR_SHORT[c], peak);
+            CHECK(tail < 0.003f, "FM %s on %s: does not end (%.4f)", FM_NAME[ty], TR_SHORT[c], tail);
+        }
+    /* SAMPLE: silent without one; with one it plays it (at TUNE's pitch: an octave up, half as long), and a
+     * DECAY under the middle cuts it short */
+    {
+        const float sr = 48000.0f;
+        SampleData sd;
+        sd.rate = 44100.0f;
+        sd.d.resize(44100);   /* one second of a 220 Hz sine */
+        for (size_t i = 0; i < sd.d.size(); ++i)
+            sd.d[i] = 0.5f * std::sin(6.2831853f * 220.0f * (float)i / 44100.0f);
+        auto len = [&](float tune, float decay, bool load) {
+            Engine e;
+            e.prepare(sr);
+            e.setParam(pidx(T_SD, TP_ENGINE), valueOf(pidx(T_SD, TP_ENGINE), ENG_SAMPLE));
+            e.setParam(pidx(T_SD, TP_TUNE), tune);
+            e.setParam(pidx(T_SD, TP_DECAY), decay);
+            e.setParam(pidx(T_SD, TP_CUTOFF), 1.0f);
+            if (load)
+                e.samples[T_SD].store(&sd);
+            e.hit(T_SD, 1.0f);
+            std::vector<float> l, r;
+            run(e, l, r, (int)(sr * 2.0f), Transport(), 256, sr);
+            size_t lastLoud = 0;
+            for (size_t i = 0; i < l.size(); ++i)
+                if (std::fabs(l[i]) > 0.02f)
+                    lastLoud = i;
+            return (float)lastLoud / sr;
+        };
+        CHECK(len(0.5f, 0.5f, false) == 0.0f, "SAMPLE: sounds without a sample");
+        float full = len(0.5f, 0.5f, true), up = len(1.0f, 0.5f, true), shortd = len(0.5f, 0.2f, true);
+        CHECK(full > 0.95f && full < 1.05f, "SAMPLE: plays %.3f s of a 1 s sample", full);
+        CHECK(up > 0.45f && up < 0.55f, "SAMPLE: an octave up plays %.3f s (want 0.5)", up);
+        CHECK(shortd < 0.5f, "SAMPLE: DECAY low does not shorten it (%.3f s)", shortd);
+    }
+
     /* a channel with its own output: out of the mix - or, for Audio Units, in the mix and on its output both */
     for (int also = 0; also < 2; ++also) {
         const float sr = 48000.0f;

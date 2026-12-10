@@ -235,6 +235,13 @@ void ToorProcessor::setCurrentProgram(int index)
         v[(size_t)pidx(t, TP_MUTE)] = value(pidx(t, TP_MUTE));
     v[(size_t)gidx(G_VOLUME)] = value(gidx(G_VOLUME));
     v[(size_t)gidx(G_MORPH)] = value(gidx(G_MORPH));
+    /* (a kit of the user's brings its samples along; the factory kits leave them where they are) */
+    if (index >= numFactory())
+        for (int t = 0; t < NTR; ++t) {
+            const auto &path = userPresets[(size_t)(index - numFactory())].samples[t];
+            if (path.isNotEmpty() && path != samplePath[t])
+                loadSample(t, juce::File(path));
+        }
     auto p = patternOf(index);
     applyPreset(v, p);
     presetLoaded = v;
@@ -280,6 +287,8 @@ void ToorProcessor::loadUserPresets()
         for (int p = 0; p < numParams(); ++p)
             u.v[(size_t)p] = (float)juce::jlimit(0.0, 1.0, x->getDoubleAttribute(tr::params()[(size_t)p].id, tr::params()[(size_t)p].def));
         u.pat = patternFromString(x->getStringAttribute("pattern").toStdString());
+        for (int t = 0; t < NTR; ++t)
+            u.samples[t] = x->getStringAttribute(juce::String("sample_") + TR_ID[t]);
         userPresets.push_back(std::move(u));
     }
 }
@@ -292,6 +301,9 @@ int ToorProcessor::savePreset(const juce::String &name)
     for (int p = 0; p < numParams(); ++p)
         x.setAttribute(tr::params()[(size_t)p].id, (double)params[(size_t)p]->getValue());
     x.setAttribute("pattern", juce::String(patternToString(pattern())));
+    for (int t = 0; t < NTR; ++t)
+        if (samplePath[t].isNotEmpty())
+            x.setAttribute(juce::String("sample_") + TR_ID[t], samplePath[t]);
     auto dir = presetFolder();
     if (!dir.createDirectory())
         return -1;
@@ -569,6 +581,67 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
 }
 
 /* ----------------------------------------------------------------------------- the project's state */
+/* ---------------------------------------------------------------------------- the samples */
+bool ToorProcessor::loadSample(int track, const juce::File &f)
+{
+    if (track < 0 || track >= NTR)
+        return false;
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> r(f.existsAsFile() ? fm.createReaderFor(f) : nullptr);
+    if (r == nullptr || r->sampleRate <= 0.0 || r->lengthInSamples < 2) {
+        if (!f.existsAsFile() && f.getFullPathName().isNotEmpty()) {
+            samplePath[track] = f.getFullPathName();   /* (a project's sample that is gone: keep its path) */
+            sampleMissing[track] = f.getFileName();
+            engine->samples[track].store(nullptr, std::memory_order_release);
+        }
+        return false;
+    }
+    /* mono, at most 30 seconds, its peak at -2 dB so every sample sits like the circuits */
+    const int n = (int)std::min<juce::int64>(r->lengthInSamples, (juce::int64)(r->sampleRate * 30.0));
+    juce::AudioBuffer<float> b((int)r->numChannels, n);
+    r->read(&b, 0, n, 0, true, true);
+    auto sd = std::make_shared<SampleData>();
+    sd->rate = (float)r->sampleRate;
+    sd->name = f.getFileNameWithoutExtension().toStdString();
+    sd->d.resize((size_t)n);
+    float peak = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float x = 0.0f;
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            x += b.getSample(c, i);
+        x /= (float)b.getNumChannels();
+        sd->d[(size_t)i] = x;
+        peak = std::max(peak, std::fabs(x));
+    }
+    if (peak > 1e-5f)
+        for (auto &x : sd->d)
+            x *= 0.8f / peak;
+    sampleStore.push_back(sd);
+    engine->samples[track].store(sd.get(), std::memory_order_release);
+    samplePath[track] = f.getFullPathName();
+    sampleMissing[track] = {};
+    return true;
+}
+
+void ToorProcessor::clearSample(int track)
+{
+    if (track < 0 || track >= NTR)
+        return;
+    engine->samples[track].store(nullptr, std::memory_order_release);
+    samplePath[track] = {};
+    sampleMissing[track] = {};
+}
+
+juce::String ToorProcessor::sampleName(int track) const
+{
+    if (track < 0 || track >= NTR || samplePath[track].isEmpty())
+        return {};
+    if (sampleMissing[track].isNotEmpty())
+        return "(missing) " + sampleMissing[track];
+    return juce::File(samplePath[track]).getFileNameWithoutExtension();
+}
+
 void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
 {
     auto state = apvts.copyState();
@@ -581,6 +654,9 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     xml->setAttribute("track", selTrack.load());
     xml->setAttribute("studio", studio.load());
+    for (int t = 0; t < NTR; ++t)
+        if (samplePath[t].isNotEmpty())
+            xml->setAttribute(juce::String("sample_") + TR_ID[t], samplePath[t]);
     {
         const juce::SpinLock::ScopedLockType l(lock);
         if (morphSet.load()) {
@@ -612,6 +688,14 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     xml->removeAttribute("mode");
     for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "morph", "preset"})
         xml->removeAttribute(a);
+    for (int t = 0; t < NTR; ++t) {
+        juce::String key = juce::String("sample_") + TR_ID[t], path = xml->getStringAttribute(key);
+        xml->removeAttribute(key);
+        if (path.isEmpty())
+            clearSample(t);
+        else if (path != samplePath[t] || engine->samples[t].load() == nullptr)
+            loadSample(t, juce::File(path));
+    }
     stepSync.quiet = true;   /* (the step switches saved with the project: the pattern is what counts) */
     apvts.replaceState(juce::ValueTree::fromXml(*xml));
     /* every parameter set to the value the project saved (also a switch the host had left between its positions) */
