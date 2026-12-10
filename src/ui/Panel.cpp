@@ -104,7 +104,7 @@ constexpr float RULE_Y = 774.0f;
 constexpr float STEP_Y = 852.0f, STEP_NUM_Y = 806.0f, STEP_NAME_Y = 898.0f;
 const float KICK_X[2] = {52.0f, 100.0f};
 inline float stepX(int s) { return 172.0f + 74.0f * (float)s + 14.0f * (float)(s / 4); }
-constexpr float MORPH_X0 = 1387.0f, MORPH_X1 = 1487.0f,   /* (centred on the right column) */
+constexpr float MORPH_X0 = 1392.0f, MORPH_X1 = 1538.0f,   /* (long, centred between step 16 and the edge) */
                  MORPH_Y = 852.0f, STORE_Y = 912.0f;   /* (on the step keys' line) */
 constexpr float SEQ_LABEL_X = 1210.0f;
 const juce::Point<float> MAKER(1515.0f, 958.0f);
@@ -280,7 +280,7 @@ struct Panel::Fader : juce::Component
         param = pn.proc.param(p);
         len = from.getDistanceFrom(to);
         if (horiz)
-            capW = 22.0f, capH = 32.0f;
+            capW = 26.0f, capH = 34.0f;   /* (a crossfader's cap: its grip line along it, across the slot) */
         float m = shadowMargin(capH) + 2.0f;
         auto r = juce::Rectangle<float>(from, to).expanded(capW * 0.5f + m, capH * 0.5f + m);
         setBounds(r.getSmallestIntegerContainer());
@@ -312,11 +312,11 @@ struct Panel::Fader : juce::Component
         const float density = physScale(g);
         if (dfui::stale(cache, cacheScale, density)) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = dfui::renderFaderCap(capW, capH, seed, sc, red ? ICE : BLOOD_LIT, red);
+            cache = dfui::renderFaderCap(capW, capH, seed, sc, red ? ICE : BLOOD_LIT, red, horizontal);
             cacheScale = sc;
         }
-        float m = shadowMargin(capH);
         g.setOpacity(1.0f);   /* (an image takes the last colour's alpha: the part must not be see-through) */
+        float m = shadowMargin(capH);
         g.drawImage(cache, juce::Rectangle<float>(capW + 2 * m, capH + 2 * m).withCentre(c));
     }
     bool hitTest(int x, int y) override
@@ -1420,16 +1420,27 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             g.drawLine(30.0f, L::RULE_Y + (float)k * 4.0f, (float)W - 30.0f, L::RULE_Y + (float)k * 4.0f, 1.0f);
         }
         /* MORPH */
-        label(g, "MORPH", (L::MORPH_X0 + L::MORPH_X1) * 0.5f, L::MORPH_Y - 26.0f, 10.5f, 80.0f);
-        g.setColour(juce::Colour(0xff0a0a10));
-        g.fillRoundedRectangle(L::MORPH_X0 - 4.0f, L::MORPH_Y - 2.6f, L::MORPH_X1 - L::MORPH_X0 + 8.0f, 5.2f, 2.0f);
-        g.setColour(ICE);
-        for (int k = 0; k <= 16; ++k) {
-            float x = L::MORPH_X0 + (L::MORPH_X1 - L::MORPH_X0) * (float)k / 16.0f;
-            g.drawLine(x, L::MORPH_Y - 15.0f, x, L::MORPH_Y - (k % 4 == 0 ? 9.0f : 11.5f), 0.8f);
+        label(g, "MORPH", (L::MORPH_X0 + L::MORPH_X1) * 0.5f, L::MORPH_Y - 40.0f, 10.5f, 80.0f);
+        {
+            /* the slot as the mixer's: cut into the panel, its lower lip catching the light, a groove inside; the
+               scale above (every quarter longer, the middle longest) and below */
+            const float x0 = L::MORPH_X0, x1 = L::MORPH_X1, y = L::MORPH_Y, ln = x1 - x0;
+            g.setColour(juce::Colours::white.withAlpha(0.22f));
+            g.fillRoundedRectangle(x0 - 4.0f, y - 3.0f, ln + 9.2f, 7.4f, 2.6f);
+            g.setColour(juce::Colour(0xff0a0a10));
+            g.fillRoundedRectangle(x0 - 4.6f, y - 3.4f, ln + 9.0f, 6.0f, 2.4f);
+            g.setColour(juce::Colour(0xff2a2c36));
+            g.fillRect(x0 - 2.0f, y - 0.6f, ln + 4.0f, 1.2f);
+            for (int k = 0; k <= 16; ++k) {
+                float x = x0 + ln * (float)k / 16.0f;
+                float wd = k == 8 ? 9.0f : (k % 4 == 0 ? 6.5f : 4.0f);
+                g.setColour(k % 4 == 0 ? ICE : ICE_SOFT);
+                g.drawLine(x, y - 12.0f - wd, x, y - 12.0f, k % 4 == 0 ? 1.0f : 0.7f);
+                g.drawLine(x, y + 12.0f, x, y + 12.0f + wd * 0.6f, 0.7f);
+            }
         }
-        text(g, "A", L::MORPH_X0 - 22.0f, L::MORPH_Y + 1.0f, 9.0f, ICE, true, 14.0f);
-        text(g, "B", L::MORPH_X1 + 22.0f, L::MORPH_Y + 1.0f, 9.0f, ICE, true, 14.0f);
+        text(g, "A", L::MORPH_X0 - 24.0f, L::MORPH_Y, 11.0f, ICE, true, 16.0f);
+        text(g, "B", L::MORPH_X1 + 24.0f, L::MORPH_Y, 11.0f, ICE, true, 16.0f);
         /* the step keys: the numbers (each fourth in a red box), the drums for PAD PLAY */
         for (int s = 0; s < NSTEP; ++s) {
             float x = L::stepX(s);

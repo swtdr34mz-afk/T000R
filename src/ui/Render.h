@@ -73,7 +73,7 @@ juce::Image renderGlass(float w, float h, float sc, uint32_t seed);
 enum KnobStyle { KS_WHITE, KS_BLACK_POINTER, KS_ENCODER, KS_WHITE_ROUND };
 juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float angle);
 /* a tall fader cap (w x h units, its margin: shadowMargin(h)): black (or blood red) plastic, a line across its top */
-juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colour stripe, bool red);
+juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colour stripe, bool red, bool upright = false);   /* upright: the line along it (a crossfader's) */
 /* a rectangular rubber button (w x h units, its margin around it: shadowMargin(h)); lit: its colour through it */
 juce::Image renderRectButton(float w, float h, uint32_t seed, float sc, juce::Colour lit, float litAmount, bool dark);
 /* a round rubber button (d units), ring: a printed ring around it (transparent: none) */

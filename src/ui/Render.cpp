@@ -396,7 +396,7 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
 }
 
 /* ================================================================================== the fader cap === */
-juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colour stripe, bool red)
+juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colour stripe, bool red, bool upright)
 {
     /* a tall fader cap seen from above and a little from the front: its dished top (a hard satin plastic), the
      * line across it, its front face falling away below; worn: the top's edges polished, a nick, grime in the dish */
@@ -456,7 +456,7 @@ juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colo
                             rr += e2, gg += e2, bb += e2 * 1.1f;
                         }
                         /* the line across it (painted into a groove, a little worn) */
-                        float lineY = std::fabs(ty - topH * 0.5f);
+                        float lineY = upright ? std::fabs(px) : std::fabs(ty - topH * 0.5f);
                         if (lineY < 0.75f) {
                             float e = smooth(0.75f, 0.45f, lineY);
                             float paint = 1.0f - wear * 0.5f * smooth(0.5f, 0.8f, fbm(px * 0.9f, ty * 2.0f, seed + 3u, 3));
