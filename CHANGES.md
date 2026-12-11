@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work
 
 ## 0.6.0
 - New: every channel has a SOUND ENGINE – ANALOG (the 808/909 circuits as before), FM or SAMPLE (in SELECTED CHANNEL)
