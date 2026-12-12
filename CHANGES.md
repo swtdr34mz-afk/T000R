@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- The variation keys A-H can now be MIDI-mapped in your DAW (Ableton: Configure, then press a variation key) - each is its own parameter "Variation A" ... "Variation H", so a pad can switch patterns
 
 ## 0.6.3
 - Your own files (presets, settings) now live together in one main folder, Documents/swtdr34mz/<plugin>, instead of a folder per plugin directly in Documents. An existing folder moves in by itself on the first start. <!-- no-announce -->

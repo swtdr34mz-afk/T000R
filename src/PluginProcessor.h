@@ -84,6 +84,7 @@ public:
     tr::Pattern pattern() const;
     void setPattern(const tr::Pattern &p);
     std::atomic<int> curVar{0};
+    void selectVariation(int v);
     void hit(int track, float vel);              /* a step key in INST PLAY */
     std::atomic<bool> instRec{false};            /* INST REC: hits while it plays go into the pattern */
     std::atomic<bool> fillOnce{false};           /* FILL IN */
@@ -133,12 +134,15 @@ private:
         explicit StepSync(ToorProcessor &p) : proc(p) {}
         ToorProcessor &proc;
         std::atomic<bool> quiet{false};
+        int shownVar = -1, shownTrack = -1;   /* (what the step and variation switches show: the message thread) */
         void parameterValueChanged(int index, float v) override;
         void parameterGestureChanged(int, bool) override {}
         void timerCallback() override;
     };
     juce::RangedAudioParameter *stepParam[tr::NSTEP] = {};
     std::atomic<int> stepWant[tr::NSTEP];
+    juce::RangedAudioParameter *varParam[tr::NVAR] = {};
+    std::atomic<int> varWant{-1};
     std::atomic<float> *sepOuts = nullptr;
     StepSync stepSync{*this};
     std::atomic<int> currentPreset{0};

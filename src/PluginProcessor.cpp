@@ -48,6 +48,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout ToorProcessor::createLayout(
                                                               "Step " + juce::String(s + 1), false));
     /* SEPARATE OUTS: a channel with its own output leaves the stereo mix (off: it stays in the mix too, as before) */
     layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"sep_outs", 1}, "Separate Outs", false));
+    /* the variation keys A-H for the host (MIDI mapping, Ableton's Configure): any change on one chooses that variation
+     * (a pad's press or its toggle back), the panel's choice is shown back on them */
+    for (int v = 0; v < NVAR; ++v)
+        layout.add(std::make_unique<juce::AudioParameterBool>(
+            juce::ParameterID{juce::String("var_") + (char)('a' + v), 1}, juce::String("Variation ") + (char)('A' + v), v == 0));
     return layout;
 }
 
@@ -85,6 +90,10 @@ ToorProcessor::ToorProcessor()
         stepParam[s]->addListener(&stepSync);
         stepWant[s].store(-1);
     }
+    for (int v = 0; v < NVAR; ++v) {
+        varParam[v] = apvts.getParameter(juce::String("var_") + (char)('a' + v));
+        varParam[v]->addListener(&stepSync);
+    }
     stepSync.startTimerHz(30);
 }
 
@@ -92,6 +101,9 @@ ToorProcessor::~ToorProcessor()
 {
     stepSync.stopTimer();
     for (auto *p : stepParam)
+        if (p != nullptr)
+            p->removeListener(&stepSync);
+    for (auto *p : varParam)
         if (p != nullptr)
             p->removeListener(&stepSync);
 }
@@ -104,11 +116,21 @@ void ToorProcessor::StepSync::parameterValueChanged(int index, float v)
     for (int s = 0; s < NSTEP; ++s)
         if (proc.stepParam[s] != nullptr && proc.stepParam[s]->getParameterIndex() == index)
             proc.stepWant[s].store(v >= 0.5f ? 1 : 0);
+    for (int k = 0; k < NVAR; ++k)
+        if (proc.varParam[k] != nullptr && proc.varParam[k]->getParameterIndex() == index && v >= 0.5f)
+            proc.varWant.store(k);   /* (a key going off chooses nothing) */
 }
 
 void ToorProcessor::StepSync::timerCallback()
 {
+    const int w = proc.varWant.exchange(-1);
+    if (w >= 0)
+        proc.selectVariation(w);
     const int t = proc.selTrack.load(), var = proc.curVar.load();
+    /* a new variation or channel: the step switches follow without telling the host it was an edit (else Ableton's
+     * Configure picks up the steps instead of the variation key); the host reads the values afresh */
+    const bool moved = (var != shownVar || t != shownTrack), first = shownVar < 0;
+    bool refresh = false;
     bool changed = false;
     auto p = proc.pattern();
     for (int s = 0; s < NSTEP; ++s) {
@@ -125,10 +147,46 @@ void ToorProcessor::StepSync::timerCallback()
     quiet = true;
     for (int s = 0; s < NSTEP; ++s) {
         float on = p.v[var].s[t][s].on ? 1.0f : 0.0f;
-        if (proc.stepParam[s] != nullptr && std::fabs(proc.stepParam[s]->getValue() - on) > 0.5f)
-            proc.stepParam[s]->setValueNotifyingHost(on);
+        if (proc.stepParam[s] != nullptr && std::fabs(proc.stepParam[s]->getValue() - on) > 0.5f) {
+            if (moved) {
+                proc.stepParam[s]->setValue(on);
+                refresh = true;
+            } else
+                proc.stepParam[s]->setValueNotifyingHost(on);
+        }
     }
+    /* the variation keys: the chosen one is the edit the host sees (and maps), the others go off quietly */
+    for (int k = 0; k < NVAR; ++k) {
+        auto *vp = proc.varParam[k];
+        const float on = k == var ? 1.0f : 0.0f;
+        if (vp == nullptr)
+            continue;
+        if (k == var && !first && (moved || w == k)) {
+            vp->beginChangeGesture();
+            vp->setValueNotifyingHost(on);
+            vp->endChangeGesture();
+        } else if (std::fabs(vp->getValue() - on) > 0.5f) {
+            vp->setValue(on);
+            refresh = true;
+        }
+    }
+    shownVar = var;
+    shownTrack = t;
     quiet = false;
+    if (refresh)
+        proc.updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
+}
+
+/* one variation chosen (panel, phone, host): it plays alone, as on the panel (CHAIN builds a row of them) */
+void ToorProcessor::selectVariation(int v)
+{
+    v = juce::jlimit(0, NVAR - 1, v);
+    curVar = v;
+    auto p = pattern();
+    if (p.chain != (uint8_t)(1u << v)) {
+        p.chain = (uint8_t)(1u << v);
+        setPattern(p);
+    }
 }
 
 /* the phone remote: what a phone on the Wi-Fi gets (the presets are the host's programs: the phone's < >) */
@@ -142,13 +200,7 @@ void ToorProcessor::setupRemote()
     for (int i = 0; i < NVAR; ++i)
         vars.add(juce::String::charToString((juce::juce_wchar)('A' + i)));
     remote.addValue("variation", "Variation", "PERFORM", K::choice, [this] { return (float)curVar.load() / (float)(NVAR - 1); },
-                    [this](float v) {
-                        curVar = juce::jlimit(0, NVAR - 1, (int)std::lround(v * (float)(NVAR - 1)));
-                        /* (one variation chosen: it plays alone, as on the panel) */
-                        auto p = pattern();
-                        p.chain = (uint8_t)(1u << curVar.load());
-                        setPattern(p);
-                    },
+                    [this](float v) { selectVariation((int)std::lround(v * (float)(NVAR - 1))); },
                     [this] { return juce::String::charToString((juce::juce_wchar)('A' + curVar.load())); }, vars);
     remote.addAction("fill", "Fill In", "PERFORM", [this] { fillOnce = true; }, K::pad);
     remote.setLitGetter("fill", [this] { return fillOnce.load() || inFill.load(); });
@@ -708,8 +760,24 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
                 params[(size_t)i]->setValueNotifyingHost(v);
         }
     }
+    /* the step and variation switches as the project saved them (they are not in the list above), and nothing
+     * left over from before the load: the timer must not take them for a new edit or a change of variation */
+    auto restore = [&](juce::RangedAudioParameter *rp) {
+        if (rp == nullptr) return;
+        auto node = apvts.state.getChildWithProperty("id", rp->paramID);
+        if (node.isValid() && node.hasProperty("value")) {
+            float v = rp->convertTo0to1((float)(double)node.getProperty("value"));
+            if (std::fabs(rp->getValue() - v) > 1e-6f)
+                rp->setValueNotifyingHost(v);
+        }
+    };
+    for (int s = 0; s < NSTEP; ++s) { restore(stepParam[s]); stepWant[s].store(-1); }
+    for (int k = 0; k < NVAR; ++k) restore(varParam[k]);
+    varWant.store(-1);
     setPattern(p);
     curVar = var;
+    stepSync.shownVar = var;
+    stepSync.shownTrack = selTrack.load();
     {
         const juce::SpinLock::ScopedLockType l(lock);
         juce::StringArray a;
