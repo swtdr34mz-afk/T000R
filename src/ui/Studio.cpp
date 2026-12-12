@@ -17,8 +17,24 @@ constexpr float GRID_B = TOP + NTR * ROW;
 constexpr float ACC_Y = GRID_B + 4.0f, ACC_H = 28.0f;
 constexpr float BOT_Y = ACC_Y + ACC_H + 14.0f, RIGHT_Y = ACC_Y + ACC_H + 14.0f;
 constexpr float PADS_Y = BOT_Y + 92.0f;
-const juce::Colour BG(0xff121318), LINE(0xff23252d), TXT(0xffe9eef0), DIMT(0xff7d8590), CY(0xff00d4ff), PU(0xffc04dff);
-const juce::Colour YEL(0xffffd84a);
+/* the colours: the STUDIO layout of HERZRASEN, in this machine's own colours */
+const juce::Colour BG(0xff0d1120);
+const juce::Colour LINE(0xff1f2538);
+const juce::Colour TXT(0xffe9e1cc);
+const juce::Colour DIMT(0xff858aa0);
+const juce::Colour CY(0xffd02030);
+const juce::Colour PU(0xff3fd6e8);
+const juce::Colour YEL(0xff7cff3a);
+const juce::Colour ROWSEL(0xff182036);
+const juce::Colour ROWALT(0xff111628);
+const juce::Colour CELLB(0xff1a2034);
+const juce::Colour CELLA(0xff21283f);
+const juce::Colour OFF(0xff0a0d18);
+const juce::Colour TILECUR(0xff2a1a26);
+const juce::Colour HELD(0xff2a3048);
+const juce::Colour LANEBG(0xff161b2d);
+const juce::Colour ACC(0xffe9e1cc);   /* (an accented trig) */
+const juce::Colour PAD(0xff0d2433);
 const char *const FIELD[3] = {"PROBABILITY", "HAT TRICK", "OFFSIDE"};
 const int STRIP_TP[NSTRIP] = {TP_TUNE, TP_DECAY, TP_CTRL1, TP_CUTOFF, TP_RESO, TP_REV, TP_LEVEL};
 const char *const STRIP_NAME[NSTRIP] = {"TUN", "DEC", "", "CUT", "RES", "REV", "LEV"};
@@ -88,7 +104,7 @@ void Studio::paint(juce::Graphics &g)
     for (int v = 0; v < NVAR; ++v) {   /* the variations: tiles with their trigs in small */
         auto r = varR(v);
         const bool inChain = (snap.chain >> v) & 1u, playingNow = proc.playing() && proc.varNow.load() == v;
-        g.setColour(v == cv ? juce::Colour(0xff26303a) : LINE);
+        g.setColour(v == cv ? TILECUR : LINE);
         g.fillRoundedRectangle(r, 3.0f);
         if (v == cv) { g.setColour(CY); g.drawRoundedRectangle(r, 3.0f, 1.5f); }
         else if (inChain) { g.setColour(YEL.withAlpha(0.7f)); g.drawRoundedRectangle(r, 3.0f, 1.2f); }
@@ -111,7 +127,7 @@ void Studio::paint(juce::Graphics &g)
     const int now = proc.playing() ? proc.stepNow.load() : -1;
     for (int t = 0; t < NTR; ++t) {
         const float y = TOP + (float)t * ROW;
-        g.setColour(t == selT ? juce::Colour(0xff1b1e26) : (t & 1 ? juce::Colour(0xff15161c) : BG));
+        g.setColour(t == selT ? ROWSEL : (t & 1 ? ROWALT : BG));
         g.fillRect(0.0f, y, SW, ROW);
         g.setColour(t == selT ? CY : TXT);
         g.setFont(font(17.0f, true));
@@ -137,11 +153,11 @@ void Studio::paint(juce::Graphics &g)
             auto r = cellR(t, s);
             const bool in = s < last;
             const Step &st = p.s[t][s];
-            g.setColour(!in ? juce::Colour(0xff0e0f12) : (s / 4) & 1 ? juce::Colour(0xff1d1f27) : juce::Colour(0xff23262f));
+            g.setColour(!in ? OFF : (s / 4) & 1 ? CELLB : CELLA);
             g.fillRoundedRectangle(r, 3.0f);
             auto tr = r.translated((float)st.nudge / 12.0f * CELL, 0.0f);   /* OFFSIDE */
             if (in && st.on) {
-                const auto c = p.accent[s] ? juce::Colour(0xffffffff) : PU;
+                const auto c = p.accent[s] ? ACC : PU;
                 g.setColour(c.withAlpha(0.3f));
                 g.fillRoundedRectangle(tr, 3.0f);
                 g.setColour(c);
@@ -159,7 +175,7 @@ void Studio::paint(juce::Graphics &g)
                 }
             }
             if (in && s == now % juce::jmax(1, last)) { g.setColour(CY); g.drawRoundedRectangle(r, 3.0f, 2.0f); }
-            if (t == holdT && s == holdS) { g.setColour(juce::Colours::white); g.drawRoundedRectangle(r.expanded(1.5f), 4.0f, 2.2f); }
+            if (t == holdT && s == holdS) { g.setColour(TXT); g.drawRoundedRectangle(r.expanded(1.5f), 4.0f, 2.2f); }
         }
         g.setColour(CY.withAlpha(0.8f));   /* LAST: a handle */
         g.fillRoundedRectangle(lenX(last) - 2.0f, y + 6.0f, 4.0f, ROW - 12.0f, 2.0f);
@@ -185,9 +201,9 @@ void Studio::paint(juce::Graphics &g)
         g.drawText("ACCENT", juce::Rectangle<float>(NAME_X, ACC_Y, 140.0f, ACC_H), juce::Justification::centredLeft);
         for (int s = 0; s < NSTEP; ++s) {
             auto r = accR(s);
-            g.setColour(juce::Colour(0xff1a1c23));
+            g.setColour(LANEBG);
             g.fillRoundedRectangle(r, 3.0f);
-            if (p.accent[s]) { g.setColour(juce::Colours::white); g.fillRoundedRectangle(r.reduced(2.0f), 2.0f); }
+            if (p.accent[s]) { g.setColour(ACC); g.fillRoundedRectangle(r.reduced(2.0f), 2.0f); }
         }
     }
     {   /* below: the variation */
@@ -227,7 +243,7 @@ void Studio::paint(juce::Graphics &g)
     for (int t = 0; t < NTR; ++t) {   /* the pads */
         auto r = padR(t, SH);
         const bool hit = proc.level[t].load() > 0.25f;
-        g.setColour(juce::Colour(0xff0a2a33).interpolatedWith(CY, hit ? 0.8f : 0.25f));
+        g.setColour(PAD.interpolatedWith(CY, hit ? 0.8f : 0.25f));
         g.fillRoundedRectangle(r, 8.0f);
         g.setColour(CY.withAlpha(0.6f));
         g.drawRoundedRectangle(r, 8.0f, 1.5f);
