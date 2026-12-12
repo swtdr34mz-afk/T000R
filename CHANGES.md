@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- New STUDIO view (the STUDIO key in the top bar), the same as in HERZRASEN: all ten channels as rows of the variation's steps with probability, HAT TRICK and OFFSIDE on the trigs, a meter and mute per channel, LAST dragged at a row's end, the accent lane, a strip of each channel's main knobs [minor]
+- The variations A-H as tiles on top (shift-click: in or out of the chain), the swing, the held step's fields (right-click a step), COPY / PASTE / CLEAR and the ten pads below
 
 ## 0.6.3
 - Your own files (presets, settings) now live together in one main folder, Documents/swtdr34mz/<plugin>, instead of a folder per plugin directly in Documents. An existing folder moves in by itself on the first start. <!-- no-announce -->

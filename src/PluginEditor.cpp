@@ -12,7 +12,7 @@ const juce::Colour YELLOW(0xffd4e2ee), AMBER(0xff84ff40);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 430}, {552, 90}, {1486, 46}, {1540, 46}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 430}, {552, 90}, {1486, 46}, {1540, 46}, {1146, 106}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -60,7 +60,7 @@ void Bar::paint(juce::Graphics &g)
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : "A+";
+                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+" : (studio ? "PANEL" : "STUDIO");
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(YELLOW);
@@ -69,7 +69,7 @@ void Bar::paint(juce::Graphics &g)
     g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
-    g.drawText(juce::String::fromUTF8("click a section's name to zoom in  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 490, (float)H), juce::Justification::centredLeft);
+    g.drawFittedText(juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 376, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
 }
 
 void Bar::presetMenu()
@@ -147,6 +147,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_SAVE: saveDialog(); break;
     case B_SMALLER: if (onSize) onSize(-0.1f); break;
     case B_BIGGER: if (onSize) onSize(0.1f); break;
+    case B_STUDIO: studio = !studio; repaint(); if (onStudio) onStudio(); break;
     default: break;
     }
     timerCallback();
@@ -162,6 +163,20 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     zoom = std::make_unique<szoom::Driver>(holder, panel, (float)trui::Panel::W, (float)trui::Panel::H, juce::Colour(0xffa8161a),
                                            juce::Colour(0xff0b0a12), &panel.sharp);
     zoom->setSections(panel.zoomSections());
+    holder.addChildComponent(studio);
+    bar.onStudio = [this] {
+        studio.setVisible(bar.studio);
+        panel.setVisible(!bar.studio);
+        if (bar.studio) studio.grabKeyboardFocus();
+    };
+    if (std::getenv("TR_STUDIO") != nullptr) {   /* (the snapshot tool's: the STUDIO view, a step held) */
+        bar.studio = true;
+        bar.onStudio();
+        if (auto *pk = std::getenv("TR_PICK")) {
+            auto a = juce::StringArray::fromTokens(pk, ",", "");
+            if (a.size() == 2) studio.hold(a[0].getIntValue(), a[1].getIntValue());
+        }
+    }
     const double W = trui::Panel::W, H = trui::Panel::H + trui::Bar::H;
     /* as large as fits the screen at most */
     auto area = juce::Rectangle<int>(0, 0, 1920, 1080);
@@ -212,6 +227,8 @@ void ToorEditor::resized()
     panel.setBounds(0, 0, trui::Panel::W, trui::Panel::H);
     if (zoom)
         zoom->resized();
+    studio.setBounds(0, 0, trui::Panel::W, trui::Panel::H);
+    studio.setTransform(juce::AffineTransform::scale((float)getWidth() / (float)trui::Panel::W));
     if (!sized)
         return;
     proc.uiScale = s;
