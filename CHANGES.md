@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.6.4
 - The variation keys A-H can now be MIDI-mapped in your DAW (Ableton: Configure, then press a variation key) - each is its own parameter "Variation A" ... "Variation H", so a pad can switch patterns
 
 ## 0.6.3
