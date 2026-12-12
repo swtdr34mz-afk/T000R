@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include <cstring>
 #include "PluginEditor.h"
+#include "SwtdFolder.h"
 
 using namespace tr;
 
@@ -321,7 +322,7 @@ bool ToorProcessor::presetEdited()
 
 juce::File ToorProcessor::presetFolder()
 {
-    return juce::File::getSpecialLocation(juce::File::userDocumentsDirectory).getChildFile("T000R").getChildFile("Presets");
+    return swtd::folder::of("T000R").getChildFile("Presets");
 }
 
 void ToorProcessor::loadUserPresets()

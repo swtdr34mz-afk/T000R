@@ -9,6 +9,12 @@ Discord post follow.
 ## Unreleased
 - The variation keys A-H can now be MIDI-mapped in your DAW (Ableton: Configure, then press a variation key) - each is its own parameter "Variation A" ... "Variation H", so a pad can switch patterns
 
+## 0.6.3
+- Your own files (presets, settings) now live together in one main folder, Documents/swtdr34mz/<plugin>, instead of a folder per plugin directly in Documents. An existing folder moves in by itself on the first start. <!-- no-announce -->
+
+## 0.6.2
+- New: the manual is now inside the plugin. "?" → Manual opens it right on the panel, no internet needed (Esc or X closes it). The online manual with pictures is still one click away. <!-- no-announce -->
+
 ## 0.6.1
 - Mac: the standalone app no longer crashes when you press "Bluetooth MIDI" in the Audio/MIDI settings - macOS now asks once for Bluetooth access and Bluetooth MIDI devices work <!-- no-announce -->
 
