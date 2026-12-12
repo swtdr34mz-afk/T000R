@@ -134,6 +134,7 @@ private:
         explicit StepSync(ToorProcessor &p) : proc(p) {}
         ToorProcessor &proc;
         std::atomic<bool> quiet{false};
+        int shownVar = -1, shownTrack = -1;   /* (what the step and variation switches show: the message thread) */
         void parameterValueChanged(int index, float v) override;
         void parameterGestureChanged(int, bool) override {}
         void timerCallback() override;
@@ -142,7 +143,6 @@ private:
     std::atomic<int> stepWant[tr::NSTEP];
     juce::RangedAudioParameter *varParam[tr::NVAR] = {};
     std::atomic<int> varWant{-1};
-    int shownVar = -1, shownTrack = -1;   /* (what the step and variation switches show: the message thread) */
     std::atomic<float> *sepOuts = nullptr;
     StepSync stepSync{*this};
     std::atomic<int> currentPreset{0};
