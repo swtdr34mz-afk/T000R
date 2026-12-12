@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Panel.h"
+#include "ui/Studio.h"
 
 namespace trui
 {
@@ -33,10 +34,12 @@ public:
     void mouseMove(const juce::MouseEvent &) override { repaint(); }
     void mouseExit(const juce::MouseEvent &) override { repaint(); }
     std::function<void(float)> onSize;           /* A- / A+ */
+    std::function<void()> onStudio;              /* PANEL / STUDIO */
+    bool studio = false;
     void poll() { timerCallback(); }
 
 private:
-    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_SMALLER, B_BIGGER, NB };
+    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_SMALLER, B_BIGGER, B_STUDIO, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void presetMenu();
@@ -56,6 +59,7 @@ public:
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a12)); }
     void resized() override;
     trui::Panel &getPanel() { return panel; }
+    trui::Studio &getStudio() { return studio; }
     trui::Bar &getBar() { return bar; }
     szoom::Driver &getZoom() { return *zoom; }
 
@@ -65,6 +69,7 @@ private:
     trui::Bar bar{proc};
     juce::Component holder;                       /* (the panel's place, under the bar: the zoom works in it) */
     trui::Panel panel;
+    trui::Studio studio{proc};                    /* (the STUDIO view: in the panel's place, the bar's key switches) */
     std::unique_ptr<szoom::Driver> zoom;
     bool sized = false;
 private:

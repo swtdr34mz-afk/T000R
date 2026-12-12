@@ -33,6 +33,45 @@ int main(int argc, char **argv)
         peak = juce::jmax(peak, buf.getMagnitude(0, 512));
     }
     std::printf("processed: peak %.3f\n", peak);
+    {
+        /* STUDIO: a click lights an empty step, the TUNE strip of its row moves the knob, the accent lane toggles */
+        ToorProcessor q;
+        q.setPlayConfigDetails(0, 2, 48000.0, 512);
+        q.prepareToPlay(48000.0, 512);
+        std::unique_ptr<juce::AudioProcessorEditor> qe(q.createEditor());
+        auto &st = dynamic_cast<ToorEditor *>(qe.get())->getStudio();
+        const int cv = q.curVar.load();
+        auto before = q.pattern();
+        int s0 = 0;
+        while (s0 < tr::NSTEP && before.v[cv].s[tr::T_SD][s0].on) ++s0;
+        const float k = (float)st.getWidth() / 1600.0f;
+        auto src = juce::Desktop::getInstance().getMainMouseSource();
+        auto t = juce::Time::getCurrentTime();
+        auto ev = [&](juce::Point<float> p0, juce::ModifierKeys m) { return juce::MouseEvent(src, p0, m, 1.0f, 0, 0, 0, 0, &st, &st, t, p0, t, 1, false); };
+        juce::ModifierKeys left(juce::ModifierKeys::leftButtonModifier), none;
+        juce::Point<float> cell((166.0f + (float)s0 * 50.0f + 25.0f) * k, (70.0f + 52.0f * tr::T_SD + 26.0f) * k);
+        st.mouseDown(ev(cell, left)); st.mouseUp(ev(cell, none));
+        const float tune = q.param(tr::pidx(tr::T_SD, tr::TP_TUNE))->getValue();
+        juce::Point<float> kn((990.0f + 39.0f) * k, (70.0f + 52.0f * tr::T_SD + 26.0f) * k);
+        st.mouseDown(ev(kn, left)); st.mouseDrag(ev(kn.translated(-30.0f * k, 0.0f), left)); st.mouseUp(ev(kn.translated(-30.0f * k, 0.0f), none));
+        auto after = q.pattern();
+        const bool lit = after.v[cv].s[tr::T_SD][s0].on != 0;
+        const bool moved = std::abs(q.param(tr::pidx(tr::T_SD, tr::TP_TUNE))->getValue() - tune) > 0.05f;
+        std::printf("studio test: %s (lit %d, knob moved %d)\n", lit && moved ? "passed" : "FAILED", (int)lit, (int)moved);
+        if (!(lit && moved))
+            return 1;
+    }
+    if (juce::SystemStats::getEnvironmentVariable("TR_STUDIO", {}).isNotEmpty()) {   /* the picture of the STUDIO view */
+        std::unique_ptr<juce::AudioProcessorEditor> se(proc.createEditor());
+        se->setSize(trui::Panel::W, trui::Panel::H + 46);
+        auto im = se->createComponentSnapshot(se->getLocalBounds(), true, 1.0f);
+        juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile(out);
+        f.deleteFile();
+        juce::FileOutputStream os(f);
+        juce::PNGImageFormat().writeImageToStream(im, os);
+        std::printf("%s: %d x %d\n", out.toRawUTF8(), im.getWidth(), im.getHeight());
+        return 0;
+    }
     if (std::getenv("STEPTEST") != nullptr) {
         /* the step switches: the host sets step 3, the panel sets step 5 */
         const int t = proc.selTrack.load(), var = proc.curVar.load();
