@@ -117,8 +117,8 @@ void ToorProcessor::StepSync::parameterValueChanged(int index, float v)
         if (proc.stepParam[s] != nullptr && proc.stepParam[s]->getParameterIndex() == index)
             proc.stepWant[s].store(v >= 0.5f ? 1 : 0);
     for (int k = 0; k < NVAR; ++k)
-        if (proc.varParam[k] != nullptr && proc.varParam[k]->getParameterIndex() == index)
-            proc.varWant.store(k);
+        if (proc.varParam[k] != nullptr && proc.varParam[k]->getParameterIndex() == index && v >= 0.5f)
+            proc.varWant.store(k);   /* (a key going off chooses nothing) */
 }
 
 void ToorProcessor::StepSync::timerCallback()
@@ -760,8 +760,24 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
                 params[(size_t)i]->setValueNotifyingHost(v);
         }
     }
+    /* the step and variation switches as the project saved them (they are not in the list above), and nothing
+     * left over from before the load: the timer must not take them for a new edit or a change of variation */
+    auto restore = [&](juce::RangedAudioParameter *rp) {
+        if (rp == nullptr) return;
+        auto node = apvts.state.getChildWithProperty("id", rp->paramID);
+        if (node.isValid() && node.hasProperty("value")) {
+            float v = rp->convertTo0to1((float)(double)node.getProperty("value"));
+            if (std::fabs(rp->getValue() - v) > 1e-6f)
+                rp->setValueNotifyingHost(v);
+        }
+    };
+    for (int s = 0; s < NSTEP; ++s) { restore(stepParam[s]); stepWant[s].store(-1); }
+    for (int k = 0; k < NVAR; ++k) restore(varParam[k]);
+    varWant.store(-1);
     setPattern(p);
     curVar = var;
+    stepSync.shownVar = var;
+    stepSync.shownTrack = selTrack.load();
     {
         const juce::SpinLock::ScopedLockType l(lock);
         juce::StringArray a;
