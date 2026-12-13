@@ -208,6 +208,7 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
         juce::String l; f.param = trui::Panel::tipParam(c, l); f.label = l;
         return f;
     });
+    swtd::fitToScreen(*this);   /* never larger than the screen it opens on, HiDPI included */
 }
 
 ToorEditor::~ToorEditor()

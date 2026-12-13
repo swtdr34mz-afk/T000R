@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- HiDPI screens (Cubase on Windows at 150 % or 200 %): the window fits the screen, resize corner included <!-- no-announce -->
 
 ## 0.7.0
 - New STUDIO view (the STUDIO key in the top bar), the same as in HERZRASEN: all ten channels as rows of the variation's steps with probability, HAT TRICK and OFFSIDE on the trigs, a meter and mute per channel, LAST dragged at a row's end, the accent lane, a strip of each channel's main knobs
