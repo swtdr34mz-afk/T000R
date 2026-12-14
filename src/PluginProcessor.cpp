@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 #include "PluginProcessor.h"
+#include "SwtdLink.h"
 #include <cstring>
 #include "PluginEditor.h"
 #include "SwtdFolder.h"
@@ -718,6 +719,19 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
                 a.add(juce::String(v, 4));
             xml->setAttribute("morph", a.joinIntoString(","));
         }
+    }
+    {                                            /* SWTD Link: D4WN reads the voices and their knobs from here */
+        static const char *const words[] = {"bd","sd","lt","ht","rs","hc","ch","oh","cc","rc"};
+        std::vector<swtd::link::Voice> vs;
+        for (int i = 0; i < NTR; ++i) {
+            swtd::link::Voice v;
+            v.name = TR_NAME[i];
+            v.note = TR_NOTE[i];
+            v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
+            vs.push_back(v);
+        }
+        swtd::link::write(*xml, vs, "mode", "DAW");
+        
     }
     copyXmlToBinary(*xml, destData);
 }
