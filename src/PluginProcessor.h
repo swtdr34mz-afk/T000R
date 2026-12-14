@@ -99,6 +99,7 @@ public:
 
     /* the panel's state (kept while it is closed) */
     std::atomic<float> uiScale{0.7f};
+    std::atomic<bool> seqOpen{false};              /* the SEQ view open (kept with the song) */
     std::atomic<bool> uiScaleSet{false};
     std::atomic<int> selTrack{0};                /* the channel the step keys and C1..C6 work on */
     std::atomic<bool> studio{false};             /* the STUDIO view */

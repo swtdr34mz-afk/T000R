@@ -60,7 +60,7 @@ void Bar::paint(juce::Graphics &g)
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+" : (studio ? "PANEL" : "STUDIO");
+                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+" : (studio ? "PANEL" : "SEQ");
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(YELLOW);
@@ -168,7 +168,9 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
         studio.setVisible(bar.studio);
         panel.setVisible(!bar.studio);
         if (bar.studio) studio.grabKeyboardFocus();
+        proc.seqOpen = bar.studio;   /* it opens again where it was left */
     };
+    if (proc.seqOpen.load()) { bar.studio = true; bar.onStudio(); }
     if (std::getenv("TR_STUDIO") != nullptr) {   /* (the snapshot tool's: the STUDIO view, a step held) */
         bar.studio = true;
         bar.onStudio();

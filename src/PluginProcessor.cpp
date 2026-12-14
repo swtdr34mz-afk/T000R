@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 #include "PluginProcessor.h"
+#include "SwtdLink.h"
 #include <cstring>
 #include "PluginEditor.h"
 #include "SwtdFolder.h"
@@ -704,6 +705,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("preset", currentPreset.load());
     xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     xml->setAttribute("track", selTrack.load());
     xml->setAttribute("studio", studio.load());
@@ -719,6 +721,20 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
             xml->setAttribute("morph", a.joinIntoString(","));
         }
     }
+    {                                            /* SWTD Link: D4WN reads the voices and their knobs from here */
+        static const char *const words[] = {"bd","sd","lt","ht","rs","hc","ch","oh","cc","rc"};
+        std::vector<swtd::link::Voice> vs;
+        for (int i = 0; i < NTR; ++i) {
+            swtd::link::Voice v;
+            v.name = TR_NAME[i];
+            v.note = TR_NOTE[i];
+            v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
+            vs.push_back(v);
+        }
+        swtd::link::write(*xml, vs, "mode", "DAW");
+        swtd::link::seqView(*xml, "seq", "1");
+        
+    }
     copyXmlToBinary(*xml, destData);
 }
 
@@ -731,6 +747,7 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     int var = juce::jlimit(0, NVAR - 1, xml->getIntAttribute("variation", 0));
     if (xml->hasAttribute("uiScale")) {
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.7);
+        seqOpen = xml->getBoolAttribute("seq", false);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
     selTrack = juce::jlimit(0, NTR - 1, xml->getIntAttribute("track", 0));

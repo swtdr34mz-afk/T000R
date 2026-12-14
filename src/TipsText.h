@@ -86,7 +86,7 @@ static const swtd::TipText kTips[] = {
     { "SELECTED CHANNEL ACHT NEUN", u8"Single channels: the model. Layer channels: ACHT, both, NEUN." },
     { "ACHT NEUN", u8"Single channels: the model. Layer channels: ACHT, both, NEUN." },
     { "SELECTED CHANNEL STUDIO", u8"Every channel, every parameter at once." },
-    { "STUDIO", u8"Every channel, every parameter at once." },
+    { "SOUND", u8"Every channel, every parameter at once." },
     { "SELECTED CHANNEL TAP", u8"Tap the tempo or turn it (when the DAW is stopped)." },
     { "TAP", u8"Tap the tempo or turn it (when the DAW is stopped)." },
     { "SELECTED CHANNEL TEMPO", u8"Tap the tempo or turn it (when the DAW is stopped)." },
