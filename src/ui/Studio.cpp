@@ -98,7 +98,7 @@ void Studio::paint(juce::Graphics &g)
     };
     g.setColour(DIMT);
     g.setFont(font(15.0f, true));
-    g.drawText("STUDIO", juce::Rectangle<float>(NAME_X, 16.0f, 120.0f, 34.0f), juce::Justification::centredLeft);
+    g.drawText("SEQ", juce::Rectangle<float>(NAME_X, 16.0f, 120.0f, 34.0f), juce::Justification::centredLeft);
     g.setFont(font(12.5f, true));
     g.drawText("VARIATIONS  (shift-click: chain)", juce::Rectangle<float>(420.0f, 16.0f, 280.0f, 34.0f), juce::Justification::centredRight);
     for (int v = 0; v < NVAR; ++v) {   /* the variations: tiles with their trigs in small */

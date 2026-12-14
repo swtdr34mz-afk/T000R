@@ -705,6 +705,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("preset", currentPreset.load());
     xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
+    xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     xml->setAttribute("track", selTrack.load());
     xml->setAttribute("studio", studio.load());
@@ -731,6 +732,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
             vs.push_back(v);
         }
         swtd::link::write(*xml, vs, "mode", "DAW");
+        swtd::link::seqView(*xml, "seq", "1");
         
     }
     copyXmlToBinary(*xml, destData);
@@ -745,6 +747,7 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     int var = juce::jlimit(0, NVAR - 1, xml->getIntAttribute("variation", 0));
     if (xml->hasAttribute("uiScale")) {
         uiScale = (float)xml->getDoubleAttribute("uiScale", 0.7);
+        seqOpen = xml->getBoolAttribute("seq", false);
         uiScaleSet = xml->getBoolAttribute("uiScaleSet", false);
     }
     selTrack = juce::jlimit(0, NTR - 1, xml->getIntAttribute("track", 0));

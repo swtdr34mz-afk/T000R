@@ -19,6 +19,8 @@
  *           the state back, once. A machine without such a mode leaves both out.
  *   dawParam / dawParamValue  the same done by a parameter instead (its host name and the 0..1 value to set),
  *           for machines whose sequencer mode is a knob (dawParam()).
+ *   seqView / seqViewValue  the state property (on the state's top) that makes the editor open in its SEQ view (the
+ *           step sequencer). A host where the machine plays its own pattern sets it, so the steps are there at once.
  *
  * Change it here only (swtd-common), then copy it to every plugin (tools/sync.sh). */
 #pragma once
@@ -79,6 +81,18 @@ inline void write (juce::XmlElement& state, const std::vector<Voice>& voices, co
 inline void dawParam (juce::XmlElement& state, const juce::String& paramName, float value)
 {
     if (auto* t = state.getChildByName (tag.toString())) { t->setAttribute ("dawParam", paramName); t->setAttribute ("dawParamValue", (double) value); }
+}
+
+/* plugin side, after write(): which state property opens the editor in its SEQ view */
+inline void seqView (juce::XmlElement& state, const juce::String& prop, const juce::String& value)
+{
+    if (auto* t = state.getChildByName (tag.toString())) { t->setAttribute ("seqView", prop); t->setAttribute ("seqViewValue", value); }
+}
+inline void seqView (juce::ValueTree& state, const juce::String& prop, const juce::String& value)
+{
+    auto t = state.getChildWithName (tag);
+    t.setProperty ("seqView", prop, nullptr);
+    t.setProperty ("seqViewValue", value, nullptr);
 }
 
 #if JUCE_MODULE_AVAILABLE_juce_audio_processors

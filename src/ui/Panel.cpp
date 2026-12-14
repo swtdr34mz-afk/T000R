@@ -601,7 +601,7 @@ struct Panel::Studio : juce::Component
         g.fillRect(0.0f, 0.0f, b.getWidth(), 22.0f);
         g.setColour(ICE);
         g.setFont(font(13.5f, true));
-        g.drawText("STUDIO  -  EVERY CHANNEL, EVERY PARAMETER", juce::Rectangle<float>(8.0f, 0.0f, b.getWidth() - 16.0f, 22.0f), juce::Justification::centredLeft);
+        g.drawText("SOUND  -  EVERY CHANNEL, EVERY PARAMETER", juce::Rectangle<float>(8.0f, 0.0f, b.getWidth() - 16.0f, 22.0f), juce::Justification::centredLeft);
         g.setFont(font(12.5f, true));
         for (int c = 0; c < NC; ++c) {
             g.setColour(ICE_SOFT);
@@ -927,7 +927,7 @@ void Panel::build()
             return engineOf(t) == ENG_SAMPLE && proc.sampleName(t).isNotEmpty();
         }, [this] { chooseSample(proc.selTrack.load()); });
     }
-    modeBtn(L::SEL_KEY_X[3], L::SEL_KEY_Y, "STUDIO", [this] { return proc.studio.load(); }, [this] {
+    modeBtn(L::SEL_KEY_X[3], L::SEL_KEY_Y, "SOUND", [this] { return proc.studio.load(); }, [this] {
         proc.studio = !proc.studio.load();
         studio->setVisible(proc.studio.load());
         for (auto *c : channelParts)
