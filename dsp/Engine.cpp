@@ -839,7 +839,10 @@ void Engine::render(float *L, float *R, int n, float *const *out, int base)
     const float vol = gp[G_VOLUME] * gp[G_VOLUME] * 1.6f;
     float filt = gp[G_AFX_FILTER] + ccFilter * 0.5f;
     filt = clamp01(filt);
-    const float drv = 1.0f + gp[G_AFX_DRIVE] * gp[G_AFX_DRIVE] * 10.0f;
+    /* the drive: none at 0 (the effect on, the filter in the middle: the sound untouched), then a diode-ish clip
+     * that keeps small signals at their level and grows a little louder as it is turned up */
+    const float drv = 1.0f + gp[G_AFX_DRIVE] * gp[G_AFX_DRIVE] * 10.0f, drvWet = std::min(1.0f, gp[G_AFX_DRIVE] * 10.0f),
+                drvMake = 1.0f + gp[G_AFX_DRIVE] * 0.8f;
     const int dsz = (int)dlyL.size();
     float dlySamples = std::min((float)dsz - 4.0f, dlyTimeS * sr);
     float lvlPeak[NTR] = {};
@@ -990,7 +993,8 @@ void Engine::render(float *L, float *R, int n, float *const *out, int base)
                     float hz = 20.0f * std::pow(300.0f, (filt - 0.51f) / 0.49f);
                     x = svf(afx[ch][0], afx[ch][1], x, hz, 0.35f, sr).hp;
                 }
-                x = sat(x * drv) / std::max(0.5f, sat(drv * 0.6f)) * 0.75f;
+                if (drvWet > 0.0f)
+                    x += (sat(x * drv) / drv * drvMake - x) * drvWet;
                 lr[ch] = x;
             }
             ml = dryL + (lr[0] - dryL) * afxW;

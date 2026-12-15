@@ -75,6 +75,26 @@ static int onsets(const std::vector<float> &x, float sr)
 
 int main()
 {
+    /* ANALOG FX on with the filter in the middle and no drive: the sound untouched (a user report) */
+    {
+        Engine a, b;
+        a.prepare(48000.0f);
+        b.prepare(48000.0f);
+        b.setParam(gidx(G_AFX_ON), 1.0f);
+        b.setParam(gidx(G_AFX_FILTER), 0.5f);
+        b.setParam(gidx(G_AFX_DRIVE), 0.0f);
+        a.hit(T_SD, 1.0f);
+        b.hit(T_SD, 1.0f);
+        std::vector<float> al, ar, bl, br;
+        run(a, al, ar, 24000, Transport(), 256, 48000.0f);
+        run(b, bl, br, 24000, Transport(), 256, 48000.0f);
+        float d = 0.0f, pk = 0.0f;
+        for (size_t i = 0; i < al.size(); ++i) {
+            d = std::max(d, std::fabs(al[i] - bl[i]) + std::fabs(ar[i] - br[i]));
+            pk = std::max(pk, std::fabs(al[i]));
+        }
+        CHECK(pk > 0.01f && d < 1e-4f * pk, "analog FX at rest changes the sound: %g (peak %g)", d, pk);
+    }
     /* every channel, both circuits, three rates */
     for (float sr : {44100.0f, 48000.0f, 96000.0f})
         for (int c = 0; c < NTR; ++c)

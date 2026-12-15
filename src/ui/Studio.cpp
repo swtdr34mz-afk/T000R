@@ -44,7 +44,8 @@ juce::Rectangle<float> accR(int i) { return {GRID_X + (float)i * CELL + 2.0f, AC
 juce::Rectangle<float> knobR(int t, int k) { return {KNOB_X + (float)k * KNOB_W, TOP + (float)t * ROW + 10.0f, KNOB_W - 8.0f, ROW - 20.0f}; }
 juce::Rectangle<float> varR(int v) { return {712.0f + (float)v * 68.0f, 10.0f, 64.0f, 46.0f}; }
 const juce::Rectangle<float> SWING_R(1270.0f, 16.0f, 318.0f, 34.0f);
-const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f);
+const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f),
+                            SAMPLE_R(GRID_X + 300.0f, BOT_Y, 140.0f, 30.0f);
 juce::Rectangle<float> fieldR(int f) { return {KNOB_X + (float)f * 200.0f, RIGHT_Y + 26.0f, 192.0f, 38.0f}; }
 juce::Rectangle<float> padR(int t, float bottom)   /* the pads: two rows of five over the width, the kick bottom left */
 {
@@ -213,10 +214,11 @@ void Studio::paint(juce::Graphics &g)
         button(COPY_R, "COPY", false, 12.0f);
         button(PASTE_R, "PASTE", false, 12.0f);
         button(CLEAR_R, "CLEAR", false, 12.0f);
+        button(SAMPLE_R, juce::String("SAMPLE ") + TR_SHORT[juce::jlimit(0, NTR - 1, proc.selTrack.load())], false, 12.0f);
         g.setColour(DIMT);
         g.setFont(font(11.5f, true));
         g.drawFittedText("click a step: on / off   right click: hold it   alt-drag: offside   drag LAST at a row's end",
-                         juce::Rectangle<float>(GRID_X + 310.0f, BOT_Y, 16 * CELL - 310.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
+                         juce::Rectangle<float>(GRID_X + 450.0f, BOT_Y, 16 * CELL - 450.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
     }
     g.setColour(DIMT);
     g.setFont(font(12.5f, true));
@@ -264,6 +266,7 @@ Studio::Where Studio::at(juce::Point<float> q) const
     if (COPY_R.contains(q)) return {H_COPY, -1, -1};
     if (PASTE_R.contains(q)) return {H_PASTE, -1, -1};
     if (CLEAR_R.contains(q)) return {H_CLEAR, -1, -1};
+    if (SAMPLE_R.contains(q)) return {H_SAMPLE, -1, -1};
     if (q.y >= ACC_Y && q.y < ACC_Y + ACC_H && q.x >= GRID_X && q.x < GRID_X + NSTEP * CELL) return {H_ACC, -1, (int)((q.x - GRID_X) / CELL)};
     if (holdS >= 0) for (int f = 0; f < 3; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
     for (int t = 0; t < NTR; ++t) if (padR(t, (float)getHeight() / scale()).contains(q)) return {H_PAD, t, -1};
@@ -327,6 +330,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     case H_COPY: clip = snap.v[proc.curVar.load()]; clipOk = true; break;
     case H_PASTE: if (clipOk) { const Variation c = clip; edit([&](Variation &v) { v = c; }); } break;
     case H_CLEAR: edit([&](Variation &v) { v = Variation(); }); holdT = holdS = -1; break;
+    case H_SAMPLE: if (onSample) onSample(proc.selTrack.load()); break;
     case H_KNOB: {
         auto *par = proc.param(knobParam(t, i));
         dragStart = q.x;
