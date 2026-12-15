@@ -131,7 +131,7 @@ struct Table {
         g(G_MFX_C3, "mfx_c3", "Master FX Ctrl 3", "CTRL 3", 0.5f, K_PCT);
         g(G_AFX_ON, "afx_on", "Analog FX On", "ON", 0.0f, K_ONOFF, 2, C_OFFON);
         g(G_AFX_FILTER, "afx_filter", "Analog FX Filter", "FILTER", 0.5f, K_FILTER);
-        g(G_AFX_DRIVE, "afx_drive", "Analog FX Drive", "DRIVE", 0.2f, K_PCT);
+        g(G_AFX_DRIVE, "afx_drive", "Analog FX Drive", "DRIVE", 0.0f, K_PCT);
         g(G_VOLUME, "volume", "Master Volume", "VOLUME", 0.75f, K_PCT);
         g(G_SWING, "swing", "Swing", "SWING", 0.0f, K_SWING);
         g(G_TEMPO, "tempo", "Tempo", "TEMPO", bpmToValue(126.0f), K_BPM);

@@ -29,11 +29,12 @@ public:
     }
     void hold(int track, int step) { holdT = track; holdS = step; if (track >= 0) proc.selTrack.store(track); repaint(); }
     static constexpr float SW = 1600.0f;
+    std::function<void(int)> onSample;   /* SAMPLE: a sound file for the selected channel (the panel's chooser) */
 
 private:
     ToorProcessor &proc;
     int holdT = -1, holdS = -1;
-    enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_KNOB, H_VAR, H_SWING, H_LEN, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR };
+    enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_KNOB, H_VAR, H_SWING, H_LEN, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_SAMPLE };
     struct Where {
         Hit what = H_NONE;
         int track = -1, idx = -1;

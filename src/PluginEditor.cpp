@@ -164,6 +164,7 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
                                            juce::Colour(0xff0b0a12), &panel.sharp);
     zoom->setSections(panel.zoomSections());
     holder.addChildComponent(studio);
+    studio.onSample = [this](int t) { panel.chooseSample(t); };   /* SAMPLE in the SEQ view: the panel's file chooser */
     bar.onStudio = [this] {
         studio.setVisible(bar.studio);
         panel.setVisible(!bar.studio);

@@ -1075,6 +1075,11 @@ void Panel::trackKey(int t)
         message(TR_NAME[t], proc.value(p) >= 0.5f ? "MUTED" : "ON");
         return;
     }
+    /* a muted channel (its key blinks red, muted here or in the SEQ view): its key brings it back */
+    if (int p = pidx(t, TP_MUTE); proc.value(p) >= 0.5f) {
+        proc.setValue(p, 0.0f);
+        message(TR_NAME[t], "ON");
+    }
     proc.selTrack = t;
     /* C1..C6 follow the channel */
     const int CP[6] = {TP_CUTOFF, TP_RESO, TP_COMP, TP_PAN, TP_REV, TP_DLY};
