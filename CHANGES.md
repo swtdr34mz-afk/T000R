@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 0.7.6
 A channel muted in the SEQ view (or anywhere) comes back with a click on its blinking key on the panel
 New: a SAMPLE button in the SEQ view loads a sound file for the selected channel
 ANALOG FX: switched on with the filter in the middle and DRIVE at 0 it leaves the sound untouched (it used to add level and saturation); DRIVE now starts at 0
