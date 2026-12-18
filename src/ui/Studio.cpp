@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 #include "Studio.h"
+#include "../SwtdGesture.h"
 #include "Panel.h"
 
 using namespace tr;
@@ -306,13 +307,13 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         snap = p;
         break;
     }
-    case H_SWING: dragVal = proc.param(gidx(G_SWING))->getValue(); proc.param(gidx(G_SWING))->beginChangeGesture(); break;
+    case H_SWING: dragVal = proc.param(gidx(G_SWING))->getValue(); swtd::gestureBegin(proc.param(gidx(G_SWING))); break;
     case H_NAME: proc.selTrack.store(t); proc.hit(t, 0.85f); break;
     case H_MUTE: {
         auto *m = proc.param(pidx(t, TP_MUTE));
-        m->beginChangeGesture();
+        swtd::gestureBegin(m);
         m->setValueNotifyingHost(m->getValue() >= 0.5f ? 0.0f : 1.0f);
-        m->endChangeGesture();
+        swtd::gestureEnd(m);
         break;
     }
     case H_ACC: edit([&](Variation &v) { v.accent[i] = v.accent[i] ? 0 : 1; }); break;
@@ -335,7 +336,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         auto *par = proc.param(knobParam(t, i));
         dragStart = q.x;
         dragVal = par->getValue();
-        par->beginChangeGesture();
+        swtd::gestureBegin(par);
         break;
     }
     case H_STEP:
@@ -398,8 +399,8 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &)
 {
-    if (drag.what == H_SWING) proc.param(gidx(G_SWING))->endChangeGesture();
-    if (drag.what == H_KNOB) proc.param(knobParam(drag.track, drag.idx))->endChangeGesture();
+    if (drag.what == H_SWING) swtd::gestureEnd(proc.param(gidx(G_SWING)));
+    if (drag.what == H_KNOB) swtd::gestureEnd(proc.param(knobParam(drag.track, drag.idx)));
     drag = {};
     repaint();
 }
@@ -410,9 +411,9 @@ void Studio::mouseDoubleClick(const juce::MouseEvent &e)
     if (w.what != H_KNOB) return;
     const int pi = knobParam(w.track, w.idx);
     auto *p = proc.param(pi);
-    p->beginChangeGesture();
+    swtd::gestureBegin(p);
     p->setValueNotifyingHost(params()[(size_t)pi].def);
-    p->endChangeGesture();
+    swtd::gestureEnd(p);
 }
 
 bool Studio::keyPressed(const juce::KeyPress &k)
