@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (T000R!) */
 #include "PluginProcessor.h"
+#include "SwtdGesture.h"
 #include "SwtdLink.h"
 #include <cstring>
 #include "PluginEditor.h"
@@ -163,9 +164,9 @@ void ToorProcessor::StepSync::timerCallback()
         if (vp == nullptr)
             continue;
         if (k == var && !first && (moved || w == k)) {
-            vp->beginChangeGesture();
+            swtd::gestureBegin(vp);
             vp->setValueNotifyingHost(on);
-            vp->endChangeGesture();
+            swtd::gestureEnd(vp);
         } else if (std::fabs(vp->getValue() - on) > 0.5f) {
             vp->setValue(on);
             refresh = true;
@@ -232,9 +233,9 @@ void ToorProcessor::setupRemote()
 void ToorProcessor::setValue(int p, float v)
 {
     if (auto *q = param(p)) {
-        q->beginChangeGesture();
+        swtd::gestureBegin(q);
         q->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, v));
-        q->endChangeGesture();
+        swtd::gestureEnd(q);
     }
 }
 
