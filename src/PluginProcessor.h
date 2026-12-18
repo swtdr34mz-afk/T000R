@@ -8,6 +8,7 @@
  * started and stopped with KICK OFF / TIME OUT. Every channel can also have its own output (the extra outputs: on in
  * the host, the channel leaves the mix). */
 #pragma once
+#include <memory>
 #include <limits>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <atomic>
@@ -32,6 +33,9 @@ inline juce::uint32 now()
 
 class ToorProcessor : public juce::AudioProcessor
 {
+public:
+    std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
+private:
 public:
     std::atomic<bool> dawMode{false};          /* DAWLESS (the sequencer plays) or DAW (it stays quiet: the DAW plays the notes) */
     ToorProcessor();
