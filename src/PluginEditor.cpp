@@ -123,8 +123,11 @@ void Bar::saveDialog()
     dialog->addButton("SAVE", 1, juce::KeyPress(juce::KeyPress::returnKey));
     dialog->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
     dialog->enterModalState(true, juce::ModalCallbackFunction::create([this](int r) {
-        if (r == 1 && dialog) {
-            auto name = dialog->getTextEditorContents("name");
+        juce::String name = dialog ? dialog->getTextEditorContents("name") : juce::String();
+        if (dialog)
+            dialog->setVisible(false);                   /* (the window stays alive after the modal ends: hide it) */
+        juce::MessageManager::callAsync([sp = juce::Component::SafePointer<Bar>(this)] { if (sp) sp->dialog.reset(); });
+        if (r == 1) {
             if (proc.savePreset(name) < 0)
                 juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "SAVE PRESET",
                                                        "Could not write into " + ToorProcessor::presetFolder().getFullPathName());
