@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.4
 - SEQ: click a step and swipe sideways to paint the row - on, or off when the first step was set. A whole row is cleared in one move. <!-- no-announce -->
 
 ## 1.3
