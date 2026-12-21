@@ -349,6 +349,9 @@ void Studio::mouseDown(const juce::MouseEvent &e)
             break;
         }
         if (e.mods.isAltDown()) { dragStart = q.x; dragVal = snap.v[proc.curVar.load()].s[t][i].nudge; break; }
+        /* a plain click starts a paint: swiping sideways sets every step passed like this one became */
+        paintLast = i;
+        paintOn = !snap.v[proc.curVar.load()].s[t][i].on;
         edit([&](Variation &v) {
             Step &st = v.s[t][i];
             if (st.on) st = Step();
@@ -387,7 +390,21 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
         proc.param(knobParam(t, i))->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragVal + (q.x - dragStart) / KNOB_W * (e.mods.isAltDown() ? 0.2f : 1.0f)));
         break;
     case H_STEP: {
-        if (!e.mods.isAltDown()) break;
+        if (!e.mods.isAltDown()) {
+            if (paintLast < 0) break;
+            const int to = juce::jlimit(0, NSTEP - 1, (int)std::floor((q.x - GRID_X) / CELL));
+            if (to == paintLast) break;
+            const int a = juce::jmin(to, paintLast), b = juce::jmax(to, paintLast);   /* a fast swipe skips no step */
+            edit([&](Variation &v) {
+                for (int k = a; k <= b; ++k) {
+                    Step &st = v.s[t][k];
+                    if (paintOn) st.on = 1;
+                    else if (st.on) st = Step();
+                }
+            });
+            paintLast = to;
+            break;
+        }
         const int m = juce::jlimit(-3, 3, (int)std::lround(dragVal + (q.x - dragStart) / CELL * 12.0f));
         edit([&](Variation &v) { v.s[t][i].nudge = (int8_t)m; });
         break;
@@ -399,6 +416,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &)
 {
+    paintLast = -1;
     if (drag.what == H_SWING) swtd::gestureEnd(proc.param(gidx(G_SWING)));
     if (drag.what == H_KNOB) swtd::gestureEnd(proc.param(knobParam(drag.track, drag.idx)));
     drag = {};
