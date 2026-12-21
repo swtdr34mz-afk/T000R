@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.5
 - SEQ: the step you set shows in the STEP panel at the bottom right (drag a field up/down); right click still holds it. <!-- no-announce -->
 - A step switched off keeps its chance, hat trick and offside; switch it on again and they are back (CLEAR still wipes).
 - SEQ: the tempo next to SWING (drag it, double click for 126); bigger type.
