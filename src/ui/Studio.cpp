@@ -44,7 +44,7 @@ juce::Rectangle<float> cellR(int t, int i) { return {GRID_X + (float)i * CELL + 
 juce::Rectangle<float> accR(int i) { return {GRID_X + (float)i * CELL + 2.0f, ACC_Y + 4.0f, CELL - 4.0f, ACC_H - 8.0f}; }
 juce::Rectangle<float> knobR(int t, int k) { return {KNOB_X + (float)k * KNOB_W, TOP + (float)t * ROW + 10.0f, KNOB_W - 8.0f, ROW - 20.0f}; }
 juce::Rectangle<float> varR(int v) { return {712.0f + (float)v * 68.0f, 10.0f, 64.0f, 46.0f}; }
-const juce::Rectangle<float> SWING_R(1270.0f, 16.0f, 318.0f, 34.0f);
+const juce::Rectangle<float> TEMPO_R(1270.0f, 16.0f, 96.0f, 34.0f), SWING_R(1372.0f, 16.0f, 216.0f, 34.0f);
 const juce::Rectangle<float> COPY_R(GRID_X, BOT_Y, 92.0f, 30.0f), PASTE_R(GRID_X + 100.0f, BOT_Y, 92.0f, 30.0f), CLEAR_R(GRID_X + 200.0f, BOT_Y, 92.0f, 30.0f),
                             SAMPLE_R(GRID_X + 300.0f, BOT_Y, 140.0f, 30.0f);
 juce::Rectangle<float> fieldR(int f) { return {KNOB_X + (float)f * 200.0f, RIGHT_Y + 26.0f, 192.0f, 38.0f}; }
@@ -56,6 +56,8 @@ juce::Rectangle<float> padR(int t, float bottom)   /* the pads: two rows of five
 }
 float lenX(int len) { return GRID_X + (float)len * CELL; }
 const char *const PROB[5] = {"", "25%", "50%", "75%", ""};
+/* the SEQ view's type, a size up: readable at the default window size */
+juce::Font sfont(float size, bool bold = false) { return font(size * 1.18f, bold); }
 } // namespace
 
 Studio::Studio(ToorProcessor &p) : proc(p)
@@ -95,13 +97,13 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(on ? CY.withAlpha(0.25f) : (r.contains(mouse) ? LINE.brighter(0.12f) : LINE));
         g.fillRoundedRectangle(r, 4.0f);
         g.setColour(on ? CY : TXT);
-        g.setFont(font(fs, true));
+        g.setFont(sfont(fs, true));
         g.drawFittedText(s, r.toNearestInt(), juce::Justification::centred, 1, 0.75f);
     };
     g.setColour(DIMT);
-    g.setFont(font(15.0f, true));
+    g.setFont(sfont(15.0f, true));
     g.drawText("SEQ", juce::Rectangle<float>(NAME_X, 16.0f, 120.0f, 34.0f), juce::Justification::centredLeft);
-    g.setFont(font(12.5f, true));
+    g.setFont(sfont(12.5f, true));
     g.drawText("VARIATIONS  (shift-click: chain)", juce::Rectangle<float>(420.0f, 16.0f, 280.0f, 34.0f), juce::Justification::centredRight);
     for (int v = 0; v < NVAR; ++v) {   /* the variations: tiles with their trigs in small */
         auto r = varR(v);
@@ -115,7 +117,7 @@ void Studio::paint(juce::Graphics &g)
             for (int s = 0; s < NSTEP; ++s)
                 if (snap.v[v].s[t][s].on) g.fillRect(r.getX() + 16.0f + (float)s * 2.9f, r.getY() + 10.0f + (float)t * 3.4f, 2.2f, 2.4f);
         g.setColour(playingNow ? CY : (inChain ? YEL : DIMT));
-        g.setFont(font(11.0f, true));
+        g.setFont(sfont(11.0f, true));
         g.drawText(juce::String::charToString((juce::juce_wchar)('A' + v)), r.withWidth(15.0f), juce::Justification::centred);
     }
     {
@@ -123,6 +125,7 @@ void Studio::paint(juce::Graphics &g)
         char b[32];
         paramText(sp, proc.param(sp)->getValue(), b, (int)sizeof(b));
         button(SWING_R, "SWING  " + juce::String::fromUTF8(b), false, 12.0f);
+        button(TEMPO_R, juce::String(proc.bpmNow.load(), 1) + " BPM", drag.what == H_TEMPO, 12.0f);   /* drag: the tempo, double click 126 */
     }
 
     const int selT = proc.selTrack.load();
@@ -132,10 +135,10 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(t == selT ? ROWSEL : (t & 1 ? ROWALT : BG));
         g.fillRect(0.0f, y, SW, ROW);
         g.setColour(t == selT ? CY : TXT);
-        g.setFont(font(17.0f, true));
+        g.setFont(sfont(17.0f, true));
         g.drawText(TR_SHORT[t], juce::Rectangle<float>(NAME_X, y + 5.0f, 70.0f, 24.0f), juce::Justification::centredLeft);
         g.setColour(DIMT);
-        g.setFont(font(10.0f, false));
+        g.setFont(sfont(10.0f, false));
         g.drawFittedText(TR_NAME[t], juce::Rectangle<int>((int)NAME_X, (int)y + 28, 70, 16), juce::Justification::centredLeft, 1, 0.75f);
         {   /* the meter */
             const float lv = juce::jlimit(0.0f, 1.0f, proc.level[t].load() * 1.4f);
@@ -148,7 +151,7 @@ void Studio::paint(juce::Graphics &g)
         const bool muted = proc.param(pidx(t, TP_MUTE))->getValue() >= 0.5f;
         auto mr = juce::Rectangle<float>(MUTE_X, y + 13.0f, 26.0f, 26.0f);
         g.setColour(muted ? juce::Colour(0xff5a2020) : LINE); g.fillRoundedRectangle(mr, 4.0f);
-        g.setFont(font(12.0f, true));
+        g.setFont(sfont(12.0f, true));
         g.setColour(muted ? juce::Colour(0xffff8080) : DIMT); g.drawText("M", mr, juce::Justification::centred);
         const int last = p.last[t];
         for (int s = 0; s < NSTEP; ++s) {
@@ -168,7 +171,7 @@ void Studio::paint(juce::Graphics &g)
                     g.setColour(juce::Colours::black.withAlpha(0.55f));
                     g.fillRect(tr.withTop(tr.getBottom() - 12.0f));
                     g.setColour(YEL);
-                    g.setFont(font(9.0f, true));
+                    g.setFont(sfont(9.0f, true));
                     g.drawFittedText(PROB[juce::jlimit(1, 4, (int)st.prob)], tr.withTop(tr.getBottom() - 12.0f).toNearestInt(), juce::Justification::centred, 1, 0.6f);
                 }
                 if (st.sub > 1) {   /* HAT TRICK: a mark a hit */
@@ -191,7 +194,7 @@ void Studio::paint(juce::Graphics &g)
             g.setColour(CY.withAlpha(0.5f));
             g.fillRoundedRectangle(r.withWidth(r.getWidth() * v), 3.0f);
             g.setColour(TXT);
-            g.setFont(font(11.5f, true));
+            g.setFont(sfont(11.5f, true));
             const juce::String nm = k == 2 ? juce::String(ctrlName(t, 0)).substring(0, 3).toUpperCase() : juce::String(STRIP_NAME[k]);
             g.drawFittedText(nm, r.toNearestInt().reduced(4, 0), juce::Justification::centredLeft, 1, 0.75f);
             g.drawText(juce::String((int)std::lround(v * 127.0f)), r.reduced(4.0f, 0.0f), juce::Justification::centredRight);
@@ -199,7 +202,7 @@ void Studio::paint(juce::Graphics &g)
     }
     {   /* the accent lane */
         g.setColour(DIMT);
-        g.setFont(font(12.5f, true));
+        g.setFont(sfont(12.5f, true));
         g.drawText("ACCENT", juce::Rectangle<float>(NAME_X, ACC_Y, 140.0f, ACC_H), juce::Justification::centredLeft);
         for (int s = 0; s < NSTEP; ++s) {
             auto r = accR(s);
@@ -210,22 +213,23 @@ void Studio::paint(juce::Graphics &g)
     }
     {   /* below: the variation */
         g.setColour(DIMT);
-        g.setFont(font(12.5f, true));
+        g.setFont(sfont(12.5f, true));
         g.drawText("VARIATION " + juce::String::charToString((juce::juce_wchar)('A' + cv)), juce::Rectangle<float>(NAME_X, BOT_Y, 146.0f, 30.0f), juce::Justification::centredLeft);
         button(COPY_R, "COPY", false, 12.0f);
         button(PASTE_R, "PASTE", false, 12.0f);
         button(CLEAR_R, "CLEAR", false, 12.0f);
         button(SAMPLE_R, juce::String("SAMPLE ") + TR_SHORT[juce::jlimit(0, NTR - 1, proc.selTrack.load())], false, 12.0f);
         g.setColour(DIMT);
-        g.setFont(font(11.5f, true));
+        g.setFont(sfont(11.5f, true));
         g.drawFittedText("click a step: on / off   right click: hold it   alt-drag: offside   drag LAST at a row's end",
                          juce::Rectangle<float>(GRID_X + 450.0f, BOT_Y, 16 * CELL - 450.0f, 30.0f).toNearestInt(), juce::Justification::centredRight, 1, 0.8f);
     }
     g.setColour(DIMT);
-    g.setFont(font(12.5f, true));
-    if (holdS >= 0) {   /* the inspector */
-        const Step &st = p.s[holdT][holdS];
-        g.drawText("STEP " + juce::String(holdS + 1) + "  " + TR_SHORT[holdT] + "   (drag a field up/down, ESC lets go)",
+    g.setFont(sfont(12.5f, true));
+    if (holdS >= 0 || insS >= 0) {   /* the STEP panel: the held step, else the one just set */
+        const int it = holdS >= 0 ? holdT : insT, is = holdS >= 0 ? holdS : insS;
+        const Step &st = p.s[it][is];
+        g.drawText("STEP " + juce::String(is + 1) + "  " + TR_SHORT[it] + "   drag a field up/down - ESC",
                    juce::Rectangle<float>(KNOB_X, RIGHT_Y, 600.0f, 20.0f), juce::Justification::centredLeft);
         const juce::String val[3] = {juce::String(st.prob * 25) + "%", st.sub > 1 ? "x" + juce::String(st.sub) : juce::String("OFF"),
                                      (st.nudge > 0 ? "+" : "") + juce::String(st.nudge)};
@@ -234,10 +238,10 @@ void Studio::paint(juce::Graphics &g)
             g.setColour(LINE);
             g.fillRoundedRectangle(r, 4.0f);
             g.setColour(DIMT);
-            g.setFont(font(10.0f, true));
+            g.setFont(sfont(10.0f, true));
             g.drawText(FIELD[f], r.reduced(6.0f, 3.0f), juce::Justification::topLeft);
             g.setColour(TXT);
-            g.setFont(font(15.0f, true));
+            g.setFont(sfont(15.0f, true));
             g.drawFittedText(val[f], r.reduced(6, 3).toNearestInt(), juce::Justification::bottomRight, 1, 0.7f);
         }
     } else {
@@ -251,10 +255,10 @@ void Studio::paint(juce::Graphics &g)
         g.setColour(CY.withAlpha(0.6f));
         g.drawRoundedRectangle(r, 8.0f, 1.5f);
         g.setColour(TXT);
-        g.setFont(font(22.0f, true));
+        g.setFont(sfont(22.0f, true));
         g.drawText(juce::String(t + 1) + "  " + TR_SHORT[t], r.reduced(12.0f), juce::Justification::topLeft);
         g.setColour(DIMT);
-        g.setFont(font(11.0f, false));
+        g.setFont(sfont(11.0f, false));
         g.drawText("higher = louder", r.reduced(12.0f), juce::Justification::bottomLeft);
     }
 }
@@ -264,12 +268,13 @@ Studio::Where Studio::at(juce::Point<float> q) const
 {
     for (int v = 0; v < NVAR; ++v) if (varR(v).contains(q)) return {H_VAR, -1, v};
     if (SWING_R.contains(q)) return {H_SWING, -1, -1};
+    if (TEMPO_R.contains(q)) return {H_TEMPO, -1, -1};
     if (COPY_R.contains(q)) return {H_COPY, -1, -1};
     if (PASTE_R.contains(q)) return {H_PASTE, -1, -1};
     if (CLEAR_R.contains(q)) return {H_CLEAR, -1, -1};
     if (SAMPLE_R.contains(q)) return {H_SAMPLE, -1, -1};
     if (q.y >= ACC_Y && q.y < ACC_Y + ACC_H && q.x >= GRID_X && q.x < GRID_X + NSTEP * CELL) return {H_ACC, -1, (int)((q.x - GRID_X) / CELL)};
-    if (holdS >= 0) for (int f = 0; f < 3; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
+    if (holdS >= 0 || insS >= 0) for (int f = 0; f < 3; ++f) if (fieldR(f).contains(q)) return {H_FIELD, -1, f};
     for (int t = 0; t < NTR; ++t) if (padR(t, (float)getHeight() / scale()).contains(q)) return {H_PAD, t, -1};
     const Variation &p = snap.v[proc.curVar.load()];
     for (int t = 0; t < NTR; ++t) {
@@ -308,6 +313,10 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         break;
     }
     case H_SWING: dragVal = proc.param(gidx(G_SWING))->getValue(); swtd::gestureBegin(proc.param(gidx(G_SWING))); break;
+    case H_TEMPO:
+        dragVal = proc.param(gidx(G_TEMPO))->getValue();
+        if (e.getNumberOfClicks() > 1) proc.setValue(gidx(G_TEMPO), bpmToValue(126.0f));
+        break;
     case H_NAME: proc.selTrack.store(t); proc.hit(t, 0.85f); break;
     case H_MUTE: {
         auto *m = proc.param(pidx(t, TP_MUTE));
@@ -324,7 +333,7 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         break;
     }
     case H_FIELD: {
-        const Step &st = snap.v[proc.curVar.load()].s[holdT][holdS];
+        const Step &st = holdS >= 0 ? snap.v[proc.curVar.load()].s[holdT][holdS] : snap.v[proc.curVar.load()].s[insT][insS];
         dragVal = (float)(i == 0 ? st.prob : i == 1 ? st.sub : st.nudge);
         break;
     }
@@ -354,9 +363,11 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         paintOn = !snap.v[proc.curVar.load()].s[t][i].on;
         edit([&](Variation &v) {
             Step &st = v.s[t][i];
-            if (st.on) st = Step();
+            if (st.on) st.on = 0;   /* off: its chance, hat trick and offside wait for it */
             else st.on = 1;
         });
+        if (paintOn) { insT = t; insS = i; }
+        else if (insT == t && insS == i) insT = insS = -1;
         break;
     default: break;
     }
@@ -369,8 +380,12 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
     const int t = drag.track, i = drag.idx;
     switch (drag.what) {
     case H_SWING: proc.param(gidx(G_SWING))->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragVal + (q.x - downPos.x) / SWING_R.getWidth())); break;
+    case H_TEMPO:   /* up/down: 1 BPM every 3 pixels (Alt: a tenth) */
+        proc.setValue(gidx(G_TEMPO), juce::jlimit(0.0f, 1.0f, dragVal + (downPos.y - q.y) / 3.0f / 200.0f * (e.mods.isAltDown() ? 0.1f : 1.0f)));
+        break;
     case H_FIELD: {
-        const int ht = holdT, hs = holdS;
+        const int ht = holdS >= 0 ? holdT : insT, hs = holdS >= 0 ? holdS : insS;
+        if (hs < 0) break;
         const int v = (int)std::lround(dragVal + (dragStart - q.y) / 12.0f);
         edit([&](Variation &va) {
             Step &st = va.s[ht][hs];
@@ -399,7 +414,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
                 for (int k = a; k <= b; ++k) {
                     Step &st = v.s[t][k];
                     if (paintOn) st.on = 1;
-                    else if (st.on) st = Step();
+                    else if (st.on) st.on = 0;
                 }
             });
             paintLast = to;
@@ -436,8 +451,8 @@ void Studio::mouseDoubleClick(const juce::MouseEvent &e)
 
 bool Studio::keyPressed(const juce::KeyPress &k)
 {
-    if (k == juce::KeyPress::escapeKey && holdS >= 0) {
-        holdT = holdS = -1;
+    if (k == juce::KeyPress::escapeKey && (holdS >= 0 || insS >= 0)) {
+        if (holdS >= 0) holdT = holdS = -1; else insT = insS = -1;
         repaint();
         return true;
     }

@@ -34,7 +34,7 @@ public:
 private:
     ToorProcessor &proc;
     int holdT = -1, holdS = -1;
-    enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_KNOB, H_VAR, H_SWING, H_LEN, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_SAMPLE };
+    enum Hit { H_NONE, H_STEP, H_ACC, H_NAME, H_MUTE, H_KNOB, H_VAR, H_SWING, H_LEN, H_FIELD, H_PAD, H_COPY, H_PASTE, H_CLEAR, H_SAMPLE, H_TEMPO };
     struct Where {
         Hit what = H_NONE;
         int track = -1, idx = -1;
@@ -47,6 +47,7 @@ private:
     float dragStart = 0.0f, dragVal = 0.0f;
     int paintLast = -1;   /* step painting: the last step set, -1 = no paint */
     bool paintOn = false;
+    int insT = -1, insS = -1;   /* the step last set with a click: shown in the STEP panel (ESC: off) */
     void edit(const std::function<void(tr::Variation &)> &f);
     int knobParam(int t, int k) const;
     tr::Pattern snap;
