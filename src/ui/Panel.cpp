@@ -524,8 +524,29 @@ struct Panel::Display : juce::Component
                 write("TOOOR!", juce::jmax(0, (cols - 36 * 2) / 2 + 1), 1, 2);
             write(line[2], juce::jmax(0, (cols - line[2].length() * 6) / 2), rows - 8, 1);
         } else {
-            for (int l = 0; l < 3; ++l)
-                write(line[l], 1, 1 + l * 8 + (l > 0 ? 1 : 0), 1);
+            /* four rows of ten: the head, then the two messages, a long one going on in the next row */
+            const int room = cols / 6;
+            auto wrap = [room](const juce::String &s) {
+                juce::StringArray out;
+                juce::String cur;
+                for (auto w : juce::StringArray::fromTokens(s, " ", "")) {
+                    if (cur.isNotEmpty() && cur.length() + 1 + w.length() > room)
+                        out.add(cur), cur.clear();
+                    for (; w.length() > room; w = w.substring(room))
+                        out.add(w.substring(0, room));
+                    cur = cur.isEmpty() ? w : cur + " " + w;
+                }
+                out.add(cur);
+                return out;
+            };
+            auto a = wrap(line[1]), b = wrap(line[2]);
+            while (a.size() + b.size() > 3)
+                (a.size() > 1 && a.size() >= b.size() ? a : b).remove((a.size() > 1 && a.size() >= b.size() ? a : b).size() - 1);
+            juce::StringArray rowsOut(line[0]);
+            rowsOut.addArray(a);
+            rowsOut.addArray(b);
+            for (int l = 0; l < rowsOut.size() && l < 4; ++l)
+                write(rowsOut[l], 1, 1 + l * 8 + (l > 0 ? 1 : 0), 1);
         }
         const float ox = win.getX() + 2.0f + PITCH * 0.5f, oy = win.getY() + 2.0f + PITCH * 0.5f;
         /* the glow of the lit dots, then the dots */
@@ -793,7 +814,7 @@ void Panel::build()
     /* ---- the bench: the step keys' modes and the pattern, in a row over the step keys */
     float bx = L::BENCH_X0;
     auto nextX = [&bx](float gap = 0.0f) { float x = bx + gap; bx = x + L::BENCH_DX; return x; };
-    modeBtn(nextX(), L::BENCH_Y, "STEP\nREC", [this] { return mode == M_STEP; }, [this] { mode = M_STEP; message("STEP REC", "KEYS: STEPS"); }, BLOOD_LIT);
+    modeBtn(nextX(), L::BENCH_Y, "STEP\nREC", [this] { return mode == M_STEP; }, [this] { mode = M_STEP; edit = E_NONE; message("STEP REC", "KEYS: STEPS"); }, BLOOD_LIT);
     modeBtn(nextX(), L::BENCH_Y, "PAD\nPLAY", [this] { return mode == M_PLAY; }, [this] { mode = M_PLAY; edit = E_NONE; message("PAD PLAY", "KEYS: DRUMS"); }, TOXIC);
     modeBtn(nextX(), L::BENCH_Y, "PAD\nREC", [this] { return proc.instRec.load(); }, [this] { proc.instRec = !proc.instRec.load(); message("PAD REC", proc.instRec.load() ? "ON" : "OFF"); }, BLOOD_LIT);
     auto editBtn = [&](float x, const juce::String &txt, Edit e, const char *what) {
@@ -803,20 +824,20 @@ void Panel::build()
             message(what, edit == e ? "TAP THE STEPS" : "");
         }, TOXIC);
     };
-    editBtn(nextX(), "PROB", E_PROB, "PROBABILITY");
+    editBtn(nextX(), "PROB", E_PROB, "CHANCE");
     editBtn(nextX(), "HAT\nTRICK", E_SUB, "HAT TRICK");
     editBtn(nextX(), "OFFSIDE", E_OFFSIDE, "OFFSIDE");
     editBtn(nextX(L::BENCH_GAP), "LAST", E_LAST, "LAST STEP");
     modeBtn(nextX(), L::BENCH_Y, "COPY", [] { return false; }, [this] {
-        clip = proc.pattern().v[proc.curVar.load()];
-        clipFull = true;
+        proc.clip = proc.pattern().v[proc.curVar.load()];
+        proc.clipFull = true;
         message("COPIED", juce::String("VARIATION ") + (char)('A' + proc.curVar.load()));
     });
     modeBtn(nextX(), L::BENCH_Y, "PASTE", [] { return false; }, [this] {
-        if (!clipFull)
+        if (!proc.clipFull)
             return message("NOTHING", "COPIED YET");
         auto p = proc.pattern();
-        p.v[proc.curVar.load()] = clip;
+        p.v[proc.curVar.load()] = proc.clip;
         proc.setPattern(p);
         message("PASTED", juce::String("TO VAR ") + (char)('A' + proc.curVar.load()));
     });
@@ -887,8 +908,8 @@ void Panel::build()
         auto *k = add<Knob>(*this, pidx(proc.selTrack.load(), CP[i]), L::SEL_KNOB_X[i % 2], L::SEL_KNOB_Y[i / 2], KD_C, nextSeed());
         knobs.push_back(k);
     }
-    modeBtn(L::SEL_KEY_X[0], L::SEL_KEY_Y, juce::String::fromUTF8("\xe2\x97\x80"), [] { return false; }, [this] { trackKey((proc.selTrack.load() + NTR - 1) % NTR); });
-    modeBtn(L::SEL_KEY_X[1], L::SEL_KEY_Y, juce::String::fromUTF8("\xe2\x96\xb6"), [] { return false; }, [this] { trackKey((proc.selTrack.load() + 1) % NTR); });
+    modeBtn(L::SEL_KEY_X[0], L::SEL_KEY_Y, juce::String::fromUTF8("\xe2\x97\x80"), [] { return false; }, [this] { stepTrack(-1); });
+    modeBtn(L::SEL_KEY_X[1], L::SEL_KEY_Y, juce::String::fromUTF8("\xe2\x96\xb6"), [] { return false; }, [this] { stepTrack(1); });
     modeBtn(L::SEL_KEY_X[2], L::SEL_KEY_Y, "ACHT\nNEUN", [this] {
         int t = proc.selTrack.load();
         return isLayer(t) ? proc.value(pidx(t, TP_MIX)) > 0.5f : proc.value(pidx(t, TP_MODEL)) >= 0.5f;
@@ -1058,9 +1079,7 @@ void Panel::stepKey(int s, const juce::ModifierKeys &mods)
         break;
     }
     default:
-        st.on = st.on ? 0 : 1;
-        if (!st.on)
-            st = Step{};
+        st.on = st.on ? 0 : 1;   /* (off: its chance, hits and timing wait for it, as in SEQ; CLEAR wipes them) */
         what = juce::String(TR_SHORT[t]) + " STEP " + juce::String(s + 1) + (st.on ? " ON" : " OFF");
         break;
     }
@@ -1081,16 +1100,35 @@ void Panel::trackKey(int t)
         proc.setValue(p, 0.0f);
         message(TR_NAME[t], "ON");
     }
-    proc.selTrack = t;
-    /* C1..C6 follow the channel */
+    selectTrack(t);
+}
+
+/* the arrows: the next channel as the mixer shows them, left to right */
+void Panel::stepTrack(int d)
+{
+    auto place = [](int t) { return isLayer(t) ? t : NLAYER + L::singlePos(t); };
+    const int want = (place(proc.selTrack.load()) + d + NTR) % NTR;
+    for (int t = 0; t < NTR; ++t)
+        if (place(t) == want)
+            return selectTrack(t);
+}
+
+void Panel::bindChannel(int t)
+{
+    if (t == boundTo)
+        return;
+    boundTo = t;
     const int CP[6] = {TP_CUTOFF, TP_RESO, TP_COMP, TP_PAN, TP_REV, TP_DLY};
-    int i = 0;
     for (auto *k : knobs)
         for (int c = 0; c < 6; ++c)
-            if (tr::params()[(size_t)k->pidx].track >= 0 && tr::params()[(size_t)k->pidx].tp == CP[c] && k->getParentComponent() == this) {
-                juce::ignoreUnused(i);
+            if (tr::params()[(size_t)k->pidx].track >= 0 && tr::params()[(size_t)k->pidx].tp == CP[c] && k->getParentComponent() == this)
                 k->rebind(pidx(t, CP[c]));
-            }
+}
+
+void Panel::selectTrack(int t)
+{
+    proc.selTrack = t;
+    bindChannel(t);
     if (studio)
         studio->repaint();
     message(TR_NAME[t], engineText(t));
@@ -1123,6 +1161,8 @@ void Panel::varKey(int v)
 
 void Panel::touched(int param)
 {
+    if (param == gidx(G_TEMPO))
+        proc.ownTempo.store(true);
     lastTouch = param;
     lastTouchAt = toorclock::now();
 }
@@ -1138,7 +1178,7 @@ juce::String Panel::engineText(int t) const
     }
     case ENG_SAMPLE: {
         auto n = proc.sampleName(t);
-        return n.isEmpty() ? juce::String("NO SAMPLE: PRESS SAMPLE") : n.toUpperCase().substring(0, 18);
+        return n.isEmpty() ? juce::String("NO SAMPLE LOADED") : n.toUpperCase().substring(0, 18);
     }
     default:
         return isLayer(t) ? "ACHT + NEUN LAYER" : (proc.value(pidx(t, TP_MODEL)) >= 0.5f ? "NEUN MODEL" : "ACHT MODEL");
@@ -1190,6 +1230,7 @@ void Panel::poll()
         for (auto *c : channelParts)
             c->setVisible(!proc.studio.load());
     }
+    bindChannel(proc.selTrack.load());   /* (also when SEQ, a MIDI map or a loaded project chose the channel) */
     /* the scoreboard: the variation and the tempo; what was touched last (or the last message); the score */
     const auto now = toorclock::now();
     const int var = proc.playing() ? proc.varNow.load() : proc.curVar.load();

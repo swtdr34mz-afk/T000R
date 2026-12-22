@@ -7,6 +7,15 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: C1-C6 always turn the channel you selected - after picking one in SEQ they still turned the old one. <!-- no-announce -->
+- Fix: TAP and TEMPO work while your DAW is stopped (KICK OFF then runs at that tempo); while it plays, the DAW's tempo counts. <!-- no-announce -->
+- Fix: in SEQ, a right click on tempo, swing or a knob opens the DAW's menu (MIDI learn) instead of moving it. <!-- no-announce -->
+- The scoreboard shows long names and values in full, on two lines. <!-- no-announce -->
+- The TRACK arrows go through the channels left to right as the mixer shows them, and no longer unmute them. <!-- no-announce -->
+- STEP REC leaves PROB, HAT TRICK, OFFSIDE and LAST; a step switched off on the panel keeps its chance, hits and timing too. <!-- no-announce -->
+- COPY on the panel and PASTE in SEQ (or the other way round) work together. <!-- no-announce -->
+- Tooltips and manual put right: MORPH, STORE MORPH, MIX, ENGINE, FM TYPE, SAMPLE, Separate Outs. <!-- no-announce -->
+- The window opens a little smaller the first time, so it fits into small screens and FL Studio's frame. <!-- no-announce -->
 
 ## 1.6
 - Fix: with a DAW's clock every step now plays exactly once - at some buffer sizes and tempos steps came twice or not at all, also when the DAW loops. <!-- no-announce -->

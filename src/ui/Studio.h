@@ -8,6 +8,7 @@
  *  - on top: the variations A..H as tiles with their trigs in small (click: that one; shift-click: in or out of the
  *    chain), the swing; the held step's fields (a right click holds a step); COPY / PASTE / CLEAR; the pads below. */
 #pragma once
+#include "../Grip.h"
 #include "../PluginProcessor.h"
 
 namespace trui
@@ -43,6 +44,7 @@ private:
     juce::Point<float> sheet(juce::Point<float> p) const { return p / scale(); }
     float scale() const { return (float)getWidth() / SW; }
     Where drag;
+    Grip grip;                       /* the tempo while the mouse holds it */
     juce::Point<float> downPos;
     float dragStart = 0.0f, dragVal = 0.0f;
     int paintLast = -1;   /* step painting: the last step set, -1 = no paint */
@@ -51,8 +53,6 @@ private:
     void edit(const std::function<void(tr::Variation &)> &f);
     int knobParam(int t, int k) const;
     tr::Pattern snap;
-    tr::Variation clip;
-    bool clipOk = false;
     void timerCallback() override;
 };
 } // namespace trui

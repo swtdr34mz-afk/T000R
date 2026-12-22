@@ -116,6 +116,9 @@ public:
     std::atomic<juce::uint32> flashUntil[tr::NTR];
     std::atomic<float> level[tr::NTR];
     std::atomic<float> masterLevel{0.0f};
+    std::atomic<bool> ownTempo{false};   /* TAP or TEMPO was used: its own tempo while the DAW stands still */
+    tr::Variation clip;                  /* COPY / PASTE, the same for the panel and SEQ (message thread) */
+    bool clipFull = false;
     std::atomic<float> bpmNow{120.0f};
 
     /* the SAMPLE engine: each channel's sample (a WAV / AIFF / FLAC / MP3 / OGG of the user's; its path saved with the

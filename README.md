@@ -31,7 +31,7 @@ Bugs, wishes, sounds: [Discord](https://discord.gg/38wPnGZb7). Support: [ko-fi.c
 | LT, HT | ACHT + NEUN (MIX) | Tune, Decay, Bend, Noise, Drive |
 | RS, HC, CH, OH, CC, RC | ACHT or NEUN (MODEL) | Tune, Decay, Tone (HC: Spread) |
 
-Every channel also has its **level fader**, and - on C1 ... C6 for the selected channel, or all at once in **STUDIO** -
+Every channel also has its **level fader**, and - on C1 ... C6 for the selected channel, or all at once in **SOUND** -
 its filter (cutoff, resonance), compressor, pan, reverb and delay sends, **OFFSIDE** (its timing pushed early or late)
 and mute. The closed hat chokes the open one.
 

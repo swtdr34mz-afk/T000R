@@ -66,10 +66,11 @@ void Bar::paint(juce::Graphics &g)
     g.setColour(YELLOW);
     g.setFont(font(15.0f, true));
     g.drawText("PRESET", juce::Rectangle<float>(660, 0, 80, (float)H), juce::Justification::centredLeft);
-    g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
+    if (auto *ed = getParentComponent(); ed == nullptr || ed->getWidth() >= 1000)   /* (a small window: the cup needs the room) */
+        g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
-    g.drawFittedText(juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 376, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+    g.drawFittedText(proc.seqOpen.load() ? juce::String::fromUTF8("right-click a step: hold it  \xc2\xb7  right-click a knob: MIDI learn") : juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 376, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
 }
 
 void Bar::presetMenu()
@@ -198,7 +199,7 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     setResizeLimits((int)(W * 0.4), (int)(H * 0.4), (int)(W * fit), (int)(H * fit));
     if (auto *c = getConstrainer())
         c->setFixedAspectRatio(W / H);
-    double s = keptSet ? kept : winsize::last(juce::jmin(fit, 0.9));
+    double s = keptSet ? kept : winsize::last(juce::jmin(1.0, fit * 0.72));
     s = juce::jlimit(0.4, fit, s);
     bar.onSize = [this, fit](float d) {
         double sc = juce::jlimit(0.4, fit, (double)getWidth() / trui::Panel::W + d);
@@ -208,7 +209,7 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     setSize((int)std::lround(W * s), (int)std::lround(H * s));
     help.withManual(kManual, juce::String::fromUTF8("T000R!"));
     addAndMakeVisible(help);
-    help.place(0.867f, 0.023f, 0.016f);
+    help.place(0.8698f, 0.023f, 0.016f);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
         juce::ignoreUnused(c, pt);
         swtd::Found f;
@@ -226,7 +227,7 @@ ToorEditor::~ToorEditor()
 
 void ToorEditor::resized()
 {
-    help.place(0.867f, 0.023f, 0.016f);
+    help.place(0.8698f, 0.023f, 0.016f);
     float s = (float)getWidth() / (float)trui::Panel::W;
     int barH = (int)std::lround(trui::Bar::H * s);
     bar.setTransform(juce::AffineTransform::scale(s));
