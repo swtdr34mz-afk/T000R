@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 1.7
 - Fix: C1-C6 always turn the channel you selected - after picking one in SEQ they still turned the old one. <!-- no-announce -->
 - Fix: TAP and TEMPO work while your DAW is stopped (KICK OFF then runs at that tempo); while it plays, the DAW's tempo counts. <!-- no-announce -->
 - Fix: in SEQ, a right click on tempo, swing or a knob opens the DAW's menu (MIDI learn) instead of moving it. <!-- no-announce -->
