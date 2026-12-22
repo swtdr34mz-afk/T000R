@@ -282,7 +282,7 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
     juce::Image img(juce::Image::RGB, W, Hh, false);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const WearGrid wg(w, h, hot, 55.0f, 45.0f);
-    const float lampX = 0.80f * w, lampY = 0.05f * h;
+    const float lampX = 0.20f * w, lampY = 0.02f * h;     /* (the parts' lamp: upper left) */
     const auto &zs = faceZones();
     parallelRows(Hh, [&](int y) {
         const float uy = area.getY() + ((float)y + 0.5f) / sc;
@@ -324,11 +324,8 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
                 float spot = std::exp(-(lx * lx + ly * ly) * 1.4f);
                 float smoothCoat = smooth(0.40f, 0.80f, fbm(ux * 0.012f + 11.0f, uy * 0.012f, 515u, 3));
                 float glint = std::pow(juce::jmax(0.0f, dot3(n, HL)), 70.0f);
-                float sheen = spot * (0.05f + 0.07f * smoothCoat + 0.10f * glint * smoothCoat);
+                float sheen = spot * (0.075f + 0.012f * smoothCoat + 0.05f * glint);
                 er += sheen * 0.85f, eg += sheen * 0.92f, eb += sheen * 1.15f;
-                /* a faint toxic-green bounce from below left (the light of the floor), only near the corner */
-                float gb = std::exp(-((ux / w) * (ux / w) * 9.0f + ((h - uy) / h) * ((h - uy) / h) * 14.0f)) * 0.05f;
-                er += gb * 0.35f, eg += gb, eb += gb * 0.2f;
                 /* dust on the dark: a pale film, thick at the edges, rubbed into where hands go */
                 float film = 0.03f + 0.05f * smooth(0.35f, 0.8f, fbm(ux * 0.02f + 7.0f, uy * 0.02f, 616u, 4));
                 float edgeDirt = 0.10f * (1.0f - smooth(0.0f, 28.0f, ed)) * (0.6f + 0.4f * fbm(ux * 0.1f, uy * 0.1f, 818u, 3));
@@ -346,37 +343,34 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
             /* ---- the brushed steel */
             float sr_ = 0, sg = 0, sb = 0;
             if (steel > 0.0f) {
-                /* the brushing: long fine lines along x (each line's own depth), a slow waviness */
-                float line = fbm(ux * 0.012f, uy * 2.6f, 31u, 3) - 0.5f;
-                float fine = (h01((int)(ux * 0.08f), (int)(uy * 5.0f), 37u) - 0.5f);
-                float lineDy = fbm(ux * 0.012f, uy * 2.6f + 0.2f, 31u, 3) - 0.5f - line;
-                V3 n = norm3({0.0f, -lineDy * 2.2f - fine * 0.02f, 1.0f});
-                /* the sheet's own folded edge, a hair raised */
-                if (sheetEdge < 2.5f) {
-                    float t = 1.0f - sheetEdge / 2.5f;
-                    n = norm3({n.x, n.y - 0.6f * t, n.z});
+                /* anodised, bead-blasted: a grain so fine it only takes the shine off; the lamp a broad soft brightening
+                 * that runs out over the sheet; the light falls off towards the far lower corner */
+                const float g1 = h01((int)std::floor(ux * 2.7f), (int)std::floor(uy * 2.7f), 37u) - 0.5f;
+                const float g2 = fbm(ux * 0.9f, uy * 0.9f, 31u, 3) - 0.5f;
+                const float cloud = fbm(ux * 0.006f + 5.0f, uy * 0.006f, 33u, 3) - 0.5f;
+                float lx = (ux - lampX) / (0.62f * w), ly = (uy - lampY) / (0.62f * h);
+                const float spot = std::exp(-(lx * lx + ly * ly));
+                const float k = 0.80f + 0.21f * spot - 0.05f * (ux / w) - 0.09f * (uy / h) + 0.022f * g1 + 0.030f * g2 + 0.030f * cloud;
+                sr_ = zs.zoneColour[0] * k, sg = zs.zoneColour[1] * k, sb = zs.zoneColour[2] * k;
+                /* its milled edge: the lamp along the top and the left, dark at the right and below */
+                if (sheetEdge < 2.2f) {
+                    const float t = 1.0f - sheetEdge / 2.2f;
+                    float e = 0.0f;
+                    for (const auto &z : zs.zones)
+                        if (z.r.expanded(1.0f).contains(ux, uy)) {
+                            const float l = ux - z.r.getX(), t0 = uy - z.r.getY(), r0 = z.r.getRight() - ux, b0 = z.r.getBottom() - uy;
+                            const float m = std::min(std::min(l, t0), std::min(r0, b0));
+                            e = m == t0 ? 0.20f : (m == l ? 0.13f : (m == r0 ? -0.10f : -0.15f));
+                        }
+                    sr_ += e * t, sg += e * t, sb += e * t;
                 }
-                float diff = juce::jmax(0.0f, dot3(n, L));
-                float light = 1.0f - 0.10f * (ux / w) - 0.14f * (uy / h);
-                float k = (0.70f + 0.36f * diff) * light * (1.0f + 0.05f * line + 0.03f * fine);
-                float br = zs.zoneColour[0], bgc = zs.zoneColour[1], bbc = zs.zoneColour[2];
-                sr_ = br * k, sg = bgc * k, sb = bbc * k;
-                /* anisotropic: the lamp's reflection drawn out along the brushing - a long streak, broken by the lines */
-                float lx = (ux - lampX) / (0.75f * w), ly = (uy - (lampY + 0.33f * h)) / (0.10f * h);
-                float streak = std::exp(-(lx * lx + ly * ly)) * (0.13f + 0.13f * smooth(-0.1f, 0.3f, line));
-                /* (and the lamp's broad soft patch on the sheet's upper right, broken by the brushing) */
-                float px2 = (ux - 0.72f * w) / (0.22f * w), py2 = (uy - 0.36f * h) / (0.16f * h);
-                streak += std::exp(-(px2 * px2 + py2 * py2)) * (0.05f + 0.06f * smooth(-0.2f, 0.3f, line));
-                float kx = (ux - 0.25f * w) / (0.6f * w), ky = (uy - 0.68f * h) / (0.06f * h);
-                float streak2 = std::exp(-(kx * kx + ky * ky)) * 0.045f * (0.5f + smooth(-0.2f, 0.3f, line));
-                sr_ += (streak + streak2) * 0.92f, sg += (streak + streak2) * 0.97f, sb += (streak + streak2) * 1.06f;
                 /* grime on the steel: a grey film, darker along the sheet's edge, polished bright where hands go */
-                float film = 0.025f + 0.05f * smooth(0.35f, 0.8f, fbm(ux * 0.02f + 3.0f, uy * 0.02f, 626u, 4));
+                float film = 0.01f + 0.035f * smooth(0.35f, 0.8f, fbm(ux * 0.02f + 3.0f, uy * 0.02f, 626u, 4));
                 float edgeDirt = 0.14f * (1.0f - smooth(0.0f, 10.0f, sheetEdge)) * (0.5f + 0.5f * fbm(ux * 0.12f, uy * 0.12f, 828u, 3));
                 float streakDirt = 0.035f * smooth(0.55f, 0.85f, fbm(ux * 0.004f, uy * 0.05f + ux * 0.01f, 717u, 3));
                 float grime = film + edgeDirt + streakDirt;
                 sr_ += (0.26f - sr_) * grime, sg += (0.27f - sg) * grime, sb += (0.29f - sb) * grime;
-                float polish = wear * 0.05f;
+                float polish = wear * 0.02f;
                 sr_ += polish, sg += polish, sb += polish * 1.05f;
             }
             r = er + (sr_ - er) * steel;
@@ -387,7 +381,15 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
                 float k2 = 1.0f - 0.55f * (1.0f - smooth(-3.5f, 0.0f, sheetEdge));
                 r *= k2, g *= k2, b *= k2;
             }
-            float grit = (h01((int)(ux * 2.0f), (int)(uy * 2.0f), 17u) - 0.5f) * 0.022f;
+            /* the sheet stands a hair proud: its shadow on the enamel, away from the lamp */
+            if (steel < 1.0f)
+                for (const auto &z : zs.zones) {
+                    const auto q = z.r.translated(3.0f, 4.0f);
+                    const float dd = std::min(std::min(ux - q.getX(), q.getRight() - ux), std::min(uy - q.getY(), q.getBottom() - uy));
+                    const float k3 = 1.0f - 0.42f * smooth(-5.0f, 3.0f, dd) * (1.0f - steel);
+                    r *= k3, g *= k3, b *= k3;
+                }
+            float grit = (h01((int)(ux * 2.0f), (int)(uy * 2.0f), 17u) - 0.5f) * 0.013f;
             r += grit, g += grit, b += grit * 1.1f;
             bd.setPixelColour(x, y, juce::Colour::fromFloatRGBA(clamp01(r), clamp01(g), clamp01(b), 1.0f));
         }
@@ -562,7 +564,7 @@ void drawDust(juce::Graphics &g, juce::Rectangle<float> area, int n, uint32_t se
     for (int i = 0; i < n; i++) {
         float x = rnd.range(area.getX(), area.getRight()), y = rnd.range(area.getY(), area.getBottom());
         float s = juce::jmax(px * 0.6f, rnd.range(0.2f, 0.8f) * (rnd.next() < 0.1f ? 1.8f : 1.0f));
-        float a = rnd.range(0.3f, 0.85f);
+        float a = rnd.range(0.15f, 0.5f);
         /* dust on a light panel: grey specks (and a few darker grains), each its tiny shadow */
         g.setColour(juce::Colours::black.withAlpha(0.12f * a));
         g.fillEllipse(x - s + s * 0.5f, y - s + s * 0.7f, 2 * s, 2 * s);
@@ -594,7 +596,7 @@ juce::Image renderGlass(float w, float h, float sc, uint32_t seed)
         for (int x = 0; x < W; x++) {
             float ux = (float)x / sc, uy = (float)y / sc;
             /* the lamp in the glass: a soft diagonal band at the upper right, faint */
-            float band = std::exp(-std::pow(((ux / w) * 0.9f - (uy / h) * 0.35f - 0.78f) * 6.0f, 2.0f)) * (1.0f - uy / h * 0.6f);
+            float band = std::exp(-std::pow(((ux / w) * 0.9f + (uy / h) * 0.35f - 0.26f) * 3.4f, 2.0f)) * (1.0f - uy / h * 0.75f);
             float u = ((ux - cx) * std::cos(a) + (uy - cy) * std::sin(a)) / 9.0f, v = (-(ux - cx) * std::sin(a) + (uy - cy) * std::cos(a)) / 12.0f;
             float f = printAt(u, v, seed, 14.0f);
             float wipe = 0.35f * smooth(0.55f, 0.8f, fbm(ux * 0.05f, uy * 0.4f, seed + 4u, 3));

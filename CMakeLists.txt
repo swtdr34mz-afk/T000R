@@ -69,7 +69,8 @@ juce_add_plugin(Toor
     BLUETOOTH_PERMISSION_ENABLED TRUE
     BLUETOOTH_PERMISSION_TEXT "T000R uses Bluetooth to connect Bluetooth MIDI keyboards and controllers.")
 
-juce_add_binary_data(ToorData SOURCES
+file(GLOB TOOR_PARTS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/parts/*.png)   # (tools/parts/render_parts.py)
+juce_add_binary_data(ToorData SOURCES ${TOOR_PARTS}
     fonts/FiraSans-SemiBold.ttf
     fonts/FiraSans-Bold.ttf)
 
@@ -78,6 +79,7 @@ set(TOOR_SOURCES
     src/PluginEditor.cpp
     src/ui/Panel.cpp
     src/ui/Render.cpp
+    src/ui/Parts.cpp
     src/ui/Studio.cpp
     dsp/Engine.cpp
     dsp/Params.cpp

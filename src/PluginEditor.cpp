@@ -50,13 +50,7 @@ void Bar::paint(juce::Graphics &g)
             g.drawText(juce::String::fromUTF8("\xe2\x96\xbe"), r.removeFromRight(28.0f), juce::Justification::centred);
             continue;
         }
-        g.setGradientFill(juce::ColourGradient(juce::Colour(over ? 0xff4a4640 : 0xff3a3732), r.getX(), r.getY(),
-                                               juce::Colour(over ? 0xff34312c : 0xff272521), r.getX(), r.getBottom(), false));
-        g.fillRoundedRectangle(r, 5.0f);
-        g.setColour(juce::Colour(0x30ffffff));
-        g.drawHorizontalLine((int)r.getY() + 1, r.getX() + 4, r.getRight() - 4);
-        g.setColour(juce::Colour(0xff0c0b0a));
-        g.drawRoundedRectangle(r, 5.0f, 1.2f);
+        drawKeyAt(g, r, over, false, YELLOW);
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
@@ -247,6 +241,7 @@ void ToorEditor::resized()
 
 namespace { struct UiKeep {
     juce::SharedResourcePointer<trui::Shared> r0;
+    juce::SharedResourcePointer<trui::Parts> parts;
 };
 
 } // namespace

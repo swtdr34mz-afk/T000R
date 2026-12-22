@@ -12,6 +12,7 @@
 #include "PluginProcessor.h"
 #include "SectionZoom.h"
 #include "ui/Panel.h"
+#include "ui/Parts.h"
 #include "ui/Studio.h"
 
 namespace trui
@@ -23,7 +24,7 @@ public:
     explicit Bar(ToorProcessor &p) : proc(p)
     {
         /* PHONE: the phone remote's QR code, a key like SAVE */
-        phone = proc.remote.makeButton(juce::Colour(0xffeae2d2), juce::Colour(0xff34312c));
+        phone = proc.remote.makeButton(juce::Colour(0xffd4e2ee), juce::Colour(0xff25272e));
         phone->setBounds(1262, 7, 104, H - 14);
         addAndMakeVisible(*phone);
         timerCallback();
@@ -65,6 +66,7 @@ public:
 
 private:
     ToorProcessor &proc;
+    juce::SharedResourcePointer<trui::Parts> partsShared;
     juce::SharedResourcePointer<trui::Shared> shared;   /* (the fonts: alive as long as the window, let go with it) */
     trui::Bar bar{proc};
     juce::Component holder;                       /* (the panel's place, under the bar: the zoom works in it) */

@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+[minor] A new, photorealistic panel: the knobs, fader caps, keys and screws are real 3D models, rendered under one studio lamp; the sheet is bead-blasted aluminium now
+The step keys have a little lamp window and glow from inside, the scoreboard shines in its glass; every key is bigger and easier to read and to hit
 
 ## 1.7
 - Fix: C1-C6 always turn the channel you selected - after picking one in SEQ they still turned the old one. <!-- no-announce -->

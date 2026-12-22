@@ -3,15 +3,13 @@
 #include "Panel.h"
 #include "../SwtdGesture.h"
 #include "Render.h"
+#include "Parts.h"
 #include "DotFont.h"
 #include "BinaryData.h"
 #include <cmath>
 #include <cstring>
 
 using namespace tr;
-using dfui::renderKnob;
-using dfui::renderRectButton;
-using dfui::shadowMargin;
 
 namespace trui
 {
@@ -33,7 +31,7 @@ namespace
 {
 /* the colours: the print on the enamel (icy), on the steel (night blue), blood red, toxic green, bone */
 const juce::Colour ICE(0xffd4e2ee), ICE_SOFT(0xff9fb0c4), NIGHT(0xff1a1630), NIGHT_SOFT(0xff3a3a58);
-const juce::Colour BLOOD(0xffa8161a), BLOOD_LIT(0xffff2a22), TOXIC(0xff84ff40), BONE(0xffd6c4a0), CYAN(0xff35e6ff);
+const juce::Colour BLOOD(0xff86161a), BLOOD_LIT(0xffff2a22), TOXIC(0xff84ff40), BONE(0xffd6c4a0), CYAN(0xff35e6ff);
 constexpr float KNOB_ARC = 2.618f;     /* +-150 degrees */
 float physScale(juce::Graphics &g) { return g.getInternalContext().getPhysicalPixelScaleFactor(); }
 std::vector<juce::Rectangle<float>> *printed = nullptr;
@@ -92,12 +90,12 @@ const juce::Rectangle<float> SEL_TAB(1306.0f, 170.0f, 262.0f, 18.0f);
 const float SEL_KNOB_X[2] = {1380.0f, 1494.0f};
 const float SEL_KNOB_Y[3] = {242.0f, 332.0f, 422.0f};
 constexpr float SEL_KEY_Y = 528.0f;
-const float SEL_KEY_X[4] = {1355.0f, 1405.0f, 1469.0f, 1519.0f};   /* (two pairs, centred on the column) */
+const float SEL_KEY_X[4] = {1343.0f, 1395.0f, 1479.0f, 1531.0f};   /* (two pairs, centred on the column) */
 const juce::Rectangle<float> BADGE(1338.0f, 562.0f, 198.0f, 46.0f);
 /* the selected channel's sound engine: ANALOG / FM / SAMPLE, the FM type, a sample to load */
 constexpr float ENG_Y = 664.0f;
 const float ENG_X[3] = {1364.0f, 1437.0f, 1510.0f};
-constexpr float ENG_W = 62.0f;
+constexpr float ENG_W = 66.0f;
 /* the bench and the step keys */
 constexpr float BENCH_Y = 740.0f, BENCH_X0 = 52.0f, BENCH_DX = 72.0f, BENCH_GAP = 60.0f;   /* (the groups spread evenly up to VARIATION) */
 constexpr float VAR_X0 = 1240.0f, VAR_DX = 44.0f;   /* (H ends where the bench's first key starts from the left) */
@@ -159,14 +157,12 @@ struct Panel::Knob : juce::Component
     int steps = 0, pidx = -1;
     float value = 0.0f, dragStart = 0.0f;
     int dragY = 0;
-    juce::Image cache;
-    float cacheAngle = -100.0f, cacheScale = 0.0f;
 
     Knob(Panel &pn, int p, float cx, float cy, float dia, uint32_t sd) : panel(pn), d(dia), seed(sd), pidx(p)
     {
         param = pn.proc.param(p);
         steps = tr::params()[(size_t)p].steps;
-        float m = shadowMargin(d);
+        const float m = d * 0.5f;
         setBounds(juce::Rectangle<float>(cx - d * 0.5f - m, cy - d * 0.5f - m, d + 2 * m, d + 2 * m).getSmallestIntegerContainer());
         att = std::make_unique<juce::ParameterAttachment>(*param, [this](float v) {
             value = param->convertTo0to1(v);
@@ -198,20 +194,11 @@ struct Panel::Knob : juce::Component
     }
     void paint(juce::Graphics &g) override
     {
-        const float density = physScale(g);
-        float a = angle();
-        if (dfui::stale(cache, cacheScale, density) || std::fabs(a - cacheAngle) > 0.004f) {
-            const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = renderKnob(d, dfui::KS_BLACK_POINTER, seed, sc, a);
-            cacheAngle = a;
-            cacheScale = sc;
-        }
-        float m = shadowMargin(d);
-        g.drawImage(cache, juce::Rectangle<float>(0, 0, d + 2 * m, d + 2 * m).withCentre(getLocalBounds().toFloat().getCentre()));
+        drawKnob(g, getLocalBounds().toFloat().getCentre(), d, seed, angle());
     }
     bool hitTest(int x, int y) override
     {
-        return getLocalBounds().toFloat().getCentre().getDistanceFrom({(float)x, (float)y}) < d * 0.6f;
+        return getLocalBounds().toFloat().getCentre().getDistanceFrom({(float)x, (float)y}) < d * 0.55f;
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -267,12 +254,10 @@ struct Panel::Fader : juce::Component
     std::unique_ptr<juce::ParameterAttachment> att;
     int pidx;
     bool horizontal, missing, red;
-    float len, capW = 34.0f, capH = 27.0f;
+    float len, capW = 40.0f, capH = 28.0f;
     uint32_t seed;
     float value = 0.0f, dragStart = 0.0f;
     juce::Point<int> dragAt;
-    juce::Image cache;
-    float cacheScale = 0.0f;
     juce::Point<float> a, b;      /* the slot's ends (panel units) */
 
     Fader(Panel &pn, int p, juce::Point<float> from, juce::Point<float> to, bool horiz, uint32_t sd, bool missingCap = false, bool redCap = false)
@@ -281,8 +266,8 @@ struct Panel::Fader : juce::Component
         param = pn.proc.param(p);
         len = from.getDistanceFrom(to);
         if (horiz)
-            capW = 26.0f, capH = 34.0f;   /* (a crossfader's cap: its grip line along it, across the slot) */
-        float m = shadowMargin(capH) + 2.0f;
+            capW = 28.0f, capH = 40.0f;   /* (a crossfader's cap: its grip line along it, across the slot) */
+        const float m = KEY_M;
         auto r = juce::Rectangle<float>(from, to).expanded(capW * 0.5f + m, capH * 0.5f + m);
         setBounds(r.getSmallestIntegerContainer());
         att = std::make_unique<juce::ParameterAttachment>(*param, [this](float v) {
@@ -310,20 +295,12 @@ struct Panel::Fader : juce::Component
             g.drawLine(c.x - 1.0f, c.y - 5.0f, c.x - 1.0f, c.y + 5.0f, 0.6f);
             return;
         }
-        const float density = physScale(g);
-        if (dfui::stale(cache, cacheScale, density)) {
-            const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = dfui::renderFaderCap(capW, capH, seed, sc, red ? ICE : BLOOD_LIT, red, horizontal);
-            cacheScale = sc;
-        }
-        g.setOpacity(1.0f);   /* (an image takes the last colour's alpha: the part must not be see-through) */
-        float m = shadowMargin(capH);
-        g.drawImage(cache, juce::Rectangle<float>(capW + 2 * m, capH + 2 * m).withCentre(c));
+        drawPart(g, red ? juce::String("morph") : "fader" + juce::String((int)((seed >> 7) % 2u)), juce::Rectangle<float>(capW + 2.0f * KEY_M, capH + 2.0f * KEY_M).withCentre(c));
     }
     bool hitTest(int x, int y) override
     {
         auto c = capCentre();
-        if (std::fabs((float)x - c.x) < capW * 0.7f && std::fabs((float)y - c.y) < capH * 0.7f)
+        if (std::fabs((float)x - c.x) < capW * 0.55f && std::fabs((float)y - c.y) < capH * 0.55f)
             return true;
         /* (a click on the slot jumps there) */
         auto s0 = a - getPosition().toFloat(), s1 = b - getPosition().toFloat();
@@ -345,7 +322,7 @@ struct Panel::Fader : juce::Component
         }
         att->beginGesture();
         auto c = capCentre();
-        bool onCap = std::fabs(e.position.x - c.x) < capW * 0.7f && std::fabs(e.position.y - c.y) < capH * 0.7f;
+        bool onCap = std::fabs(e.position.x - c.x) < capW * 0.55f && std::fabs(e.position.y - c.y) < capH * 0.55f;
         if (!onCap)
             att->setValueAsPartOfGesture(param->convertFrom0to1(valueAt(e.position)));
         dragStart = value;
@@ -398,7 +375,7 @@ struct Panel::Btn : juce::Component
     bool down = false;
     Btn(float cx, float cy, float bw, float bh, const juce::String &text, uint32_t sd) : w(bw), h(bh), seed(sd), legend(text)
     {
-        float m = shadowMargin(h) + h * 0.35f;
+        const float m = KEY_M;
         setBounds(juce::Rectangle<float>(cx - w * 0.5f - m, cy - h * 0.5f - m, w + 2 * m, h + 2 * m).getSmallestIntegerContainer());
         tip = text.replace("\n", " ");
     }
@@ -409,38 +386,39 @@ struct Panel::Btn : juce::Component
         juce::Colour c = litColour ? litColour() : colour;
         if (dfui::stale(cache, cacheScale, density) || l != cacheLit || c != cacheColour) {
             const float sc = dfui::madeAt(cache, cacheScale, density);
-            cache = renderRectButton(w, h, seed, sc, c, l * 0.8f, true);
+            cache = makeKey(w, h, sc, c, l);
             cacheLit = l;
             cacheScale = sc;
             cacheColour = c;
         }
         auto ctr = getLocalBounds().toFloat().getCentre().translated(0.0f, down ? 0.6f : 0.0f);
-        g.drawImage(cache, juce::Rectangle<float>((float)cache.getWidth() / cacheScale, (float)cache.getHeight() / cacheScale).withCentre(ctr));
+        g.setOpacity(1.0f);
+        g.drawImage(cache, juce::Rectangle<float>(w + 2.0f * KEY_M, h + 2.0f * KEY_M).withCentre(ctr));
         if (legend.isNotEmpty()) {
             /* the legend printed on the rubber: icy white, a little worn */
             juce::StringArray lines;
             lines.addLines(legend);
-            float fs = lines.size() > 1 ? 11.0f : 12.5f;
+            float fs = h < 18.0f ? 11.5f : (lines.size() > 1 ? 11.5f : 14.0f);
             g.setFont(font(fs, true));
-            g.setColour(l > 0.5f ? juce::Colour(0xff10080a).withAlpha(0.85f) : ICE.withAlpha(0.88f));
+            g.setColour(l > 0.5f ? juce::Colour(0xff07060a).withAlpha(0.92f) : ICE.withAlpha(0.90f));
             float y0 = ctr.y - (float)lines.size() * fs * 0.5f;
             for (int i = 0; i < lines.size(); ++i) {
                 /* a long word: squeezed a little, then smaller - never cut off */
                 auto f = font(fs, true);
-                float tw = juce::GlyphArrangement::getStringWidth(f, lines[i]), room = w - 4.0f;
+                float tw = juce::GlyphArrangement::getStringWidth(f, lines[i]), room = w - 7.0f;
                 if (tw > room) {
                     float sq = juce::jmax(0.75f, room / tw);
                     f = tw * sq > room ? font(fs * room / (tw * sq), true).withHorizontalScale(sq) : f.withHorizontalScale(sq);
                 }
                 g.setFont(f);
-                g.drawText(lines[i], juce::Rectangle<float>(ctr.x - w * 0.5f + 2.0f, y0 + (float)i * fs, room, fs), juce::Justification::centred, false);
+                g.drawText(lines[i], juce::Rectangle<float>(ctr.x - w * 0.5f + 3.5f, y0 + (float)i * fs, room, fs), juce::Justification::centred, false);
             }
         }
     }
     bool hitTest(int x, int y) override
     {
         auto c = getLocalBounds().toFloat().getCentre();
-        return std::fabs((float)x - c.x) < w * 0.6f && std::fabs((float)y - c.y) < h * 0.65f;
+        return std::fabs((float)x - c.x) <= w * 0.5f && std::fabs((float)y - c.y) <= h * 0.5f;   /* (the key itself, not its shadow) */
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -490,10 +468,15 @@ struct Panel::Display : juce::Component
     void paint(juce::Graphics &g) override
     {
         auto b = getLocalBounds().toFloat();
-        g.setColour(juce::Colour(0xff07060c));
-        g.fillRoundedRectangle(b, 3.0f);
-        auto win = b.reduced(4.0f);
-        g.setColour(juce::Colour(0xff020406));
+        /* the bezel: a black frame, its bevel lit from the upper left, the window sunk into it */
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff34363f), b.getX(), b.getY(), juce::Colour(0xff0b0b10), b.getX() + b.getWidth() * 0.35f, b.getBottom(), false));
+        g.fillRoundedRectangle(b, 4.0f);
+        g.setColour(juce::Colour(0xff111218));
+        g.fillRoundedRectangle(b.reduced(1.2f), 3.2f);
+        auto win = b.reduced(5.0f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff000000), b.getX(), b.getY(), juce::Colour(0xff3a3c46), b.getX() + b.getWidth() * 0.4f, b.getBottom(), false));
+        g.fillRoundedRectangle(win.expanded(1.0f), 2.6f);
+        g.setGradientFill(juce::ColourGradient(juce::Colour(0xff010203), 0.0f, win.getY(), juce::Colour(0xff050d12), 0.0f, win.getBottom(), false));
         g.fillRoundedRectangle(win, 2.0f);
         const int cols = (int)((win.getWidth() - 4.0f) / PITCH), rows = (int)((win.getHeight() - 4.0f) / PITCH);
         std::vector<uint8_t> on((size_t)(cols * rows), 0);
@@ -549,12 +532,34 @@ struct Panel::Display : juce::Component
                 write(rowsOut[l], 1, 1 + l * 8 + (l > 0 ? 1 : 0), 1);
         }
         const float ox = win.getX() + 2.0f + PITCH * 0.5f, oy = win.getY() + 2.0f + PITCH * 0.5f;
-        /* the glow of the lit dots, then the dots */
-        g.setColour(CYAN.withAlpha(0.13f));
-        for (int y = 0; y < rows; ++y)
-            for (int x = 0; x < cols; ++x)
-                if (on[(size_t)(y * cols + x)])
-                    g.fillEllipse(ox + (float)x * PITCH - 2.6f, oy + (float)y * PITCH - 2.6f, 5.2f, 5.2f);
+        /* the light of the lit dots in the glass: a small picture of them, blurred twice, stretched over the window */
+        {
+            const int gw = cols + 8, gh = rows + 8;
+            std::vector<float> m((size_t)(gw * gh), 0.0f), q(m);
+            for (int y = 0; y < rows; ++y)
+                for (int x = 0; x < cols; ++x)
+                    m[(size_t)((y + 4) * gw + x + 4)] = on[(size_t)(y * cols + x)] ? 1.0f : 0.0f;
+            juce::Image near_(juce::Image::ARGB, gw, gh, true, juce::SoftwareImageType());
+            for (int pass = 0; pass < 3; ++pass) {
+                for (int y = 1; y < gh - 1; ++y)
+                    for (int x = 1; x < gw - 1; ++x) {
+                        auto v = [&](int dx, int dy) { return m[(size_t)((y + dy) * gw + x + dx)]; };
+                        q[(size_t)(y * gw + x)] = v(0, 0) * 0.25f + (v(1, 0) + v(-1, 0) + v(0, 1) + v(0, -1)) * 0.125f + (v(1, 1) + v(-1, 1) + v(1, -1) + v(-1, -1)) * 0.0625f;
+                    }
+                std::swap(m, q);
+            }
+            {
+                juce::Image::BitmapData bd(near_, juce::Image::BitmapData::writeOnly);
+                for (int y = 0; y < gh; ++y)
+                    for (int x = 0; x < gw; ++x)
+                        bd.setPixelColour(x, y, CYAN.withAlpha(juce::jmin(1.0f, m[(size_t)(y * gw + x)] * 0.62f)));
+            }
+            juce::Graphics::ScopedSaveState ss(g);
+            g.reduceClipRegion(win.getSmallestIntegerContainer());
+            g.setOpacity(1.0f);
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImage(near_, juce::Rectangle<float>((float)gw * PITCH, (float)gh * PITCH).withPosition(ox - 4.5f * PITCH, oy - 4.5f * PITCH));
+        }
         for (int y = 0; y < rows; ++y)
             for (int x = 0; x < cols; ++x) {
                 bool l = on[(size_t)(y * cols + x)];
@@ -607,7 +612,7 @@ struct Panel::Studio : juce::Component
                     pi = pidx(t, TP_MIX);      /* (the layer channels: the MIX of their two circuits in that column) */
                 if (pi < 0)
                     continue;
-                auto k = std::make_unique<Knob>(panel, pi, x0 + dx * ((float)c + 0.5f), y0 + dy * ((float)t + 0.5f), 26.0f,
+                auto k = std::make_unique<Knob>(panel, pi, x0 + dx * ((float)c + 0.5f), y0 + dy * ((float)t + 0.5f) - 4.0f, 25.0f,
                                                  9000u + (uint32_t)(t * 31 + c * 7));
                 addAndMakeVisible(*k);
                 ks.push_back(std::move(k));
@@ -642,7 +647,7 @@ struct Panel::Studio : juce::Component
                     pi = pidx(t, TP_MIX);
                 if (pi < 0)
                     continue;
-                float cx = x0 + dx * ((float)c + 0.5f), cy = y + dy * 0.5f;
+                float cx = x0 + dx * ((float)c + 0.5f), cy = y + dy * 0.5f - 4.0f;
                 g.setColour(juce::Colour(0xff3a3c58).withAlpha(0.55f));
                 g.fillEllipse(cx - 17.0f, cy - 17.0f, 34.0f, 34.0f);
                 g.setColour(ICE_SOFT.withAlpha(0.6f));
@@ -654,6 +659,12 @@ struct Panel::Studio : juce::Component
             g.setColour(t == panel.proc.selTrack.load() ? TOXIC : ICE);
             g.setFont(font(13.5f, true));
             g.drawText(TR_NAME[t], juce::Rectangle<float>(8.0f, y, x0 - 10.0f, dy), juce::Justification::centredLeft);
+        }
+    }
+    void paintOverChildren(juce::Graphics &g) override
+    {
+        for (int t = 0; t < NTR; ++t) {
+            const float y = y0 + dy * (float)t;
             /* the layer channels' CTRL names under their columns' names are the channel's own: a small hint */
             g.setColour(ICE_SOFT.withAlpha(0.7f));
             g.setFont(font(11.0f, true));
@@ -683,7 +694,7 @@ void Panel::build()
     auto nextSeed = [&] { return seed = seed * 1664525u + 1013904223u; };
     auto modeBtn = [this, &nextSeed](float x, float y, const juce::String &txt, std::function<bool()> isOn, std::function<void()> act,
                                      juce::Colour c = BLOOD_LIT) {
-        auto *b = add<Btn>(x, y, 32.0f, 22.0f, txt, nextSeed());
+        auto *b = add<Btn>(x, y, 46.0f, 26.0f, txt, nextSeed());
         b->colour = c;
         b->lit = [isOn] { return isOn() ? 1.0f : 0.0f; };
         b->onDown = [act](const juce::ModifierKeys &) { act(); };
@@ -694,7 +705,7 @@ void Panel::build()
     /* ---- the effects: a column on the left, one group under the other */
     {
         const float y0 = L::FX_Y0[0] + L::FX_KNOB_DY;
-        auto *b = add<Btn>(L::fxX(0, 0), y0, 30.0f, 22.0f, "STEP", nextSeed());
+        auto *b = add<Btn>(L::fxX(0, 0), y0, 40.0f, 22.0f, "STEP", nextSeed());
         b->tip = "ACCENT STEP";
         b->lit = [this] { return edit == E_ACCENT ? 1.0f : 0.0f; };
         b->onDown = [this](const juce::ModifierKeys &) { edit = edit == E_ACCENT ? E_NONE : E_ACCENT; mode = M_STEP; message("ACCENT STEPS", edit == E_ACCENT ? "KEYS: ACCENTS" : ""); };
@@ -703,7 +714,7 @@ void Panel::build()
     for (auto &t : L::FX_KNOBS)
         knobs.push_back(add<Knob>(*this, t.param(), L::fxX(t.group, t.col), L::FX_Y0[t.group] + L::FX_KNOB_DY, KD_TOP, nextSeed()));
     auto onButton = [this, &nextSeed](float x, float y, int param, const juce::String &txt, juce::Colour c) {
-        auto *b = add<Btn>(x, y, 30.0f, 22.0f, txt, nextSeed());
+        auto *b = add<Btn>(x, y, 40.0f, 22.0f, txt, nextSeed());
         b->colour = c;
         b->lit = [this, param] { return proc.value(param) >= 0.5f ? 1.0f : 0.0f; };
         b->onDown = [this, param](const juce::ModifierKeys &) { proc.setValue(param, proc.value(param) >= 0.5f ? 0.0f : 1.0f); touched(param); };
@@ -715,7 +726,7 @@ void Panel::build()
     onButton(L::fxX(4, 0), L::FX_Y0[4] + L::FX_KNOB_DY, gidx(G_AFX_ON), "ON", TOXIC);
     {
         /* MASTER FX's type: a click on its name under ON */
-        auto *b = add<Btn>(L::fxX(3, 0), L::FX_Y0[3] + L::FX_KNOB_DY + 15.0f, 30.0f, 12.0f, "TYPE", nextSeed());
+        auto *b = add<Btn>(L::fxX(3, 0), L::FX_Y0[3] + L::FX_KNOB_DY + 14.0f, 40.0f, 15.0f, "TYPE", nextSeed());
         b->tip = "MASTER FX TYPE";
         b->onDown = [this](const juce::ModifierKeys &) {
             juce::PopupMenu m;
@@ -756,7 +767,7 @@ void Panel::build()
                              nextSeed());
         faders.push_back(f);
         channelParts.push_back(f);
-        auto *k = add<Btn>(fx, L::TRACKKEY_Y, 34.0f, 22.0f, TR_SHORT[t], nextSeed());
+        auto *k = add<Btn>(fx, L::TRACKKEY_Y, 46.0f, 26.0f, TR_SHORT[t], nextSeed());
         k->tip = "CHANNEL SELECT";
         k->lit = [this, t] {
             if (proc.value(pidx(t, TP_MUTE)) >= 0.5f)
@@ -798,7 +809,7 @@ void Panel::build()
         message("STOPPAGE TIME", "FILL NEXT BAR");
     }, BLOOD_LIT);
     {
-        auto *b = add<Btn>(L::HEAD_KEY_X[2], L::HEAD_Y, 32.0f, 22.0f, "EVERY", nextSeed());
+        auto *b = add<Btn>(L::HEAD_KEY_X[2], L::HEAD_Y, 46.0f, 26.0f, "EVERY", nextSeed());
         b->tip = "FILL EVERY";
         b->colour = BLOOD_LIT;
         b->lit = [this] { return stepOf(gidx(G_FILL), proc.value(gidx(G_FILL))) > 0 ? 0.6f : 0.0f; };
@@ -885,7 +896,7 @@ void Panel::build()
         message("INIT", juce::String(TR_SHORT[t]) + " SOUND");
     });
     for (int v = 0; v < NVAR; ++v) {
-        auto *b = add<Btn>(L::VAR_X0 + L::VAR_DX * (float)v, L::BENCH_Y, 30.0f, 22.0f, juce::String::charToString((juce::juce_wchar)('A' + v)), nextSeed());
+        auto *b = add<Btn>(L::VAR_X0 + L::VAR_DX * (float)v, L::BENCH_Y, 36.0f, 26.0f, juce::String::charToString((juce::juce_wchar)('A' + v)), nextSeed());
         b->tip = "VARIATION";
         b->lit = [this, v] {
             auto p = proc.pattern();
@@ -928,7 +939,7 @@ void Panel::build()
      * (and switches to FM), SAMPLE loads a file (and switches to SAMPLE) */
     {
         auto engBtn = [this, &nextSeed](int i, const char *txt, std::function<bool()> isOn, std::function<void()> act) {
-            auto *b = add<Btn>(L::ENG_X[i], L::ENG_Y, L::ENG_W, 22.0f, txt, nextSeed());
+            auto *b = add<Btn>(L::ENG_X[i], L::ENG_Y, L::ENG_W, 26.0f, txt, nextSeed());
             b->colour = TOXIC;
             b->lit = [isOn] { return isOn() ? 1.0f : 0.0f; };
             b->onDown = [act](const juce::ModifierKeys &) { act(); };
@@ -959,7 +970,7 @@ void Panel::build()
 
     /* ---- the bottom: transport, the step keys, MORPH */
     {
-        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 42.0f, 42.0f, "KICK\nOFF", nextSeed());
+        auto *b = add<Btn>(L::KICK_X[0], L::STEP_Y, 44.0f, 44.0f, "KICK\nOFF", nextSeed());
         b->colour = TOXIC;
         b->tip = "KICK OFF";
         b->lit = [this] { return proc.playing() ? 1.0f : 0.0f; };
@@ -968,7 +979,7 @@ void Panel::build()
                 proc.setInternalPlay(true);
         };
         buttons.push_back(b);
-        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 42.0f, 42.0f, "TIME\nOUT", nextSeed());
+        auto *s = add<Btn>(L::KICK_X[1], L::STEP_Y, 44.0f, 44.0f, "TIME\nOUT", nextSeed());
         s->colour = BLOOD_LIT;
         s->tip = "TIME OUT";
         s->lit = [this] { return proc.playing() ? 0.0f : 0.35f; };
@@ -976,7 +987,7 @@ void Panel::build()
         buttons.push_back(s);
     }
     for (int s = 0; s < NSTEP; ++s) {
-        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 58.0f, 50.0f, "", nextSeed());   /* (big: the keys you play most) */
+        auto *k = add<Btn>(L::stepX(s), L::STEP_Y, 62.0f, 56.0f, "", nextSeed());   /* (big: the keys you play most) */
         k->tip = "SEQUENCER STEP";
         k->lit = [this, s] {
             const auto p = proc.pattern();
@@ -1282,10 +1293,18 @@ void drawLogo(juce::Graphics &g, float cx, float cy, float height)
     /* wide and slanted */
     p.applyTransform(juce::AffineTransform::translation(-bb.getCentreX(), -bb.getCentreY())
                          .followedBy(juce::AffineTransform(1.35f, -0.28f, 0.0f, 0.0f, 1.0f, 0.0f))
+                         .rotated(-0.022f)
                          .translated(cx, cy));
     auto r = p.getBounds();
-    g.setColour(juce::Colour(0x70000000));
-    g.strokePath(p, juce::PathStrokeType(9.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation(1.5f, 2.5f));
+    /* a sticker, die-cut round the letters: its thin shadow, the vinyl's off-white edge catching the lamp */
+    auto cutEdge = [&](float width, juce::Colour c, float dx, float dy) {
+        g.setColour(c);
+        g.strokePath(p, juce::PathStrokeType(width, juce::PathStrokeType::curved, juce::PathStrokeType::rounded), juce::AffineTransform::translation(dx, dy));
+    };
+    cutEdge(13.6f, juce::Colour(0x38000000), 1.6f, 2.2f);
+    cutEdge(12.8f, juce::Colour(0x70000000), 0.8f, 1.1f);
+    cutEdge(12.4f, juce::Colour(0xfff2efe6), -0.3f, -0.35f);
+    cutEdge(12.2f, juce::Colour(0xffc9c4b8), 0.1f, 0.15f);
     g.setColour(BLOOD);
     g.strokePath(p, juce::PathStrokeType(8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     g.setColour(juce::Colour(0xff0a0810));
@@ -1318,12 +1337,7 @@ void drawBadge(juce::Graphics &g, juce::Rectangle<float> b)
     g.setColour(juce::Colours::white.withAlpha(0.18f));
     g.drawRoundedRectangle(b.reduced(0.6f), 4.0f, 0.8f);
     for (float sx : {b.getX() + 7.0f, b.getRight() - 7.0f}) {
-        juce::Rectangle<float> s(5.0f, 5.0f);
-        s = s.withCentre({sx, b.getCentreY()});
-        g.setColour(juce::Colour(0xff8a8e96));
-        g.fillEllipse(s);
-        g.setColour(juce::Colour(0xff3a3c42));
-        g.drawLine(s.getX() + 1.0f, s.getCentreY() - 0.8f, s.getRight() - 1.0f, s.getCentreY() + 0.8f, 0.9f);
+        drawPart(g, "screw1", juce::Rectangle<float>(13.0f, 13.0f).withCentre({sx, b.getCentreY()}));
     }
     auto scope = b.reduced(14.0f, 6.0f).removeFromLeft(b.getHeight() * 1.5f);
     g.setColour(juce::Colour(0xff020608));
@@ -1389,8 +1403,6 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         auto bar = [&](juce::Rectangle<float> r, const juce::String &s, juce::Colour c, float size) {
             g.setColour(c);
             g.fillRect(r);
-            g.setColour(c.brighter(0.35f));
-            g.drawLine(r.getX(), r.getY(), r.getRight(), r.getY(), 0.8f);
             text(g, s, r.getCentreX(), r.getCentreY(), size, juce::Colour(0xfff4ece2), true, r.getWidth());
         };
         /* the effects' column: the groups' bars, the knobs' names */
@@ -1422,7 +1434,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
         bar(L::MIXER_TAB, "MIXER", NIGHT_SOFT, 10.5f);
         for (int t = 0; t < NTR; ++t) {
             const float cx = L::faderX(t);
-            g.setColour(juce::Colours::white.withAlpha(0.45f));
+            g.setColour(juce::Colours::white.withAlpha(0.24f));
             g.fillRoundedRectangle(cx - 3.4f, L::FADER_Y0 - 4.0f, 7.4f, L::FADER_Y1 - L::FADER_Y0 + 9.2f, 2.6f);
             g.setColour(juce::Colour(0xff0a0a10));
             g.fillRoundedRectangle(cx - 3.0f, L::FADER_Y0 - 4.6f, 6.0f, L::FADER_Y1 - L::FADER_Y0 + 9.0f, 2.4f);
@@ -1528,14 +1540,8 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
     {
         /* the screws */
         juce::Random r(77);
-        for (auto p : {juce::Point<float>(16, 16), {580, 16}, {1020, 16}, {1584, 16}, {16, 972}, {580, 972}, {1020, 972}, {1584, 972}}) {
-            g.setColour(juce::Colour(0x80000000));
-            g.fillEllipse(juce::Rectangle<float>(11.0f, 11.0f).withCentre(p.translated(1.2f, 2.0f)));
-            g.setGradientFill(juce::ColourGradient(juce::Colour(0xffb8bcc4), p.x - 4.0f, p.y - 4.0f, juce::Colour(0xff50535a), p.x + 4.0f, p.y + 4.0f, false));
-            g.fillEllipse(juce::Rectangle<float>(10.0f, 10.0f).withCentre(p));
-            float a = r.nextFloat() * 3.14f;
-            g.setColour(juce::Colour(0xff2a2c32));
-            g.drawLine(p.x - std::cos(a) * 3.6f, p.y - std::sin(a) * 3.6f, p.x + std::cos(a) * 3.6f, p.y + std::sin(a) * 3.6f, 1.5f);
+        for (auto p : {juce::Point<float>(20, 20), {580, 20}, {1020, 20}, {1580, 20}, {20, 968}, {580, 968}, {1020, 968}, {1580, 968}}) {
+            drawPart(g, "screw" + juce::String(r.nextInt(3)), juce::Rectangle<float>(30.0f, 30.0f).withCentre(p));
         }
         /* the dirt round each knob's foot, uneven */
         uint32_t ds = 555u;
@@ -1555,11 +1561,11 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
             g.fillEllipse(juce::Rectangle<float>((rad + 8.0f) * 2.0f, (rad + 8.0f) * 2.0f).withCentre(c.translated(j * 2.0f, q * 2.0f)));
         }
     }
-    dfui::drawScratches(g, L::LINEUP, 50, 4321u, true);
-    dfui::drawScratches(g, L::FX_RECT, 20, 4322u, true);
-    dfui::drawScratches(g, {0.0f, 0.0f, (float)W, (float)H}, 60, 1234u, false);
+    dfui::drawScratches(g, L::LINEUP, 14, 4321u, true);
+    dfui::drawScratches(g, L::FX_RECT, 6, 4322u, true);
+    dfui::drawScratches(g, {0.0f, 0.0f, (float)W, (float)H}, 24, 1234u, false);
     /* dust: specks between the parts only (none lies on a knob or a key: those are drawn over it) */
-    dfui::drawDust(g, {0.0f, 0.0f, (float)W, (float)H}, 2200, 1234u, sc);
+    dfui::drawDust(g, {0.0f, 0.0f, (float)W, (float)H}, 130, 1234u, sc);
     return img;
 }
 
