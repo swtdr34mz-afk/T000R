@@ -297,6 +297,11 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     downPos = q;
     dragStart = q.y;
     const int t = drag.track, i = drag.idx;
+    if (e.mods.isPopupMenu() && (drag.what == H_TEMPO || drag.what == H_SWING || drag.what == H_KNOB)) {   /* the host's menu (MIDI learn) */
+        hostMenu(*this, drag.what == H_TEMPO ? proc.param(gidx(G_TEMPO)) : drag.what == H_SWING ? proc.param(gidx(G_SWING)) : proc.param(knobParam(t, i)));
+        drag = {};
+        return;
+    }
     switch (drag.what) {
     case H_VAR: {
         Pattern p = proc.pattern();
@@ -315,7 +320,8 @@ void Studio::mouseDown(const juce::MouseEvent &e)
     case H_SWING: dragVal = proc.param(gidx(G_SWING))->getValue(); swtd::gestureBegin(proc.param(gidx(G_SWING))); break;
     case H_TEMPO:
         dragVal = proc.param(gidx(G_TEMPO))->getValue();
-        if (e.getNumberOfClicks() > 1) proc.setValue(gidx(G_TEMPO), bpmToValue(126.0f));
+        grip.take(proc.param(gidx(G_TEMPO)));
+        if (e.getNumberOfClicks() > 1) { proc.setValue(gidx(G_TEMPO), bpmToValue(126.0f)); proc.ownTempo.store(true); }
         break;
     case H_NAME: proc.selTrack.store(t); proc.hit(t, 0.85f); break;
     case H_MUTE: {
@@ -337,8 +343,8 @@ void Studio::mouseDown(const juce::MouseEvent &e)
         dragVal = (float)(i == 0 ? st.prob : i == 1 ? st.sub : st.nudge);
         break;
     }
-    case H_COPY: clip = snap.v[proc.curVar.load()]; clipOk = true; break;
-    case H_PASTE: if (clipOk) { const Variation c = clip; edit([&](Variation &v) { v = c; }); } break;
+    case H_COPY: proc.clip = snap.v[proc.curVar.load()]; proc.clipFull = true; break;
+    case H_PASTE: if (proc.clipFull) { const Variation c = proc.clip; edit([&](Variation &v) { v = c; }); } break;
     case H_CLEAR: edit([&](Variation &v) { v = Variation(); }); holdT = holdS = -1; break;
     case H_SAMPLE: if (onSample) onSample(proc.selTrack.load()); break;
     case H_KNOB: {
@@ -381,6 +387,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
     switch (drag.what) {
     case H_SWING: proc.param(gidx(G_SWING))->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, dragVal + (q.x - downPos.x) / SWING_R.getWidth())); break;
     case H_TEMPO:   /* up/down: 1 BPM every 3 pixels (Alt: a tenth) */
+        proc.ownTempo.store(true);
         proc.setValue(gidx(G_TEMPO), juce::jlimit(0.0f, 1.0f, dragVal + (downPos.y - q.y) / 3.0f / 200.0f * (e.mods.isAltDown() ? 0.1f : 1.0f)));
         break;
     case H_FIELD: {
@@ -431,6 +438,7 @@ void Studio::mouseDrag(const juce::MouseEvent &e)
 
 void Studio::mouseUp(const juce::MouseEvent &)
 {
+    grip.letGo();
     paintLast = -1;
     if (drag.what == H_SWING) swtd::gestureEnd(proc.param(gidx(G_SWING)));
     if (drag.what == H_KNOB) swtd::gestureEnd(proc.param(knobParam(drag.track, drag.idx)));

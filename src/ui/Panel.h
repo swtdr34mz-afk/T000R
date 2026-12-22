@@ -48,6 +48,10 @@ public:
     void message(const juce::String &a, const juce::String &b = {});
     void stepKey(int s, const juce::ModifierKeys &mods);
     void trackKey(int t);
+    void stepTrack(int d);
+    void selectTrack(int t);       /* only shows it: no mute touched */
+    void bindChannel(int t);       /* C1..C6 turn this channel */
+    int boundTo = -1;
     /* the selected channel's sound engine (ANALOG / FM / SAMPLE) */
     int engineOf(int t) const;
     juce::String engineText(int t) const;
@@ -73,8 +77,6 @@ private:
     Display *display = nullptr;
     Studio *studio = nullptr;
     std::vector<juce::Component *> channelParts;    /* (hidden under STUDIO) */
-    tr::Variation clip;
-    bool clipFull = false;
     int lastTouch = -1;
     juce::uint32 lastTouchAt = 0;
     juce::String msgA, msgB;

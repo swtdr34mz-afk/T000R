@@ -551,7 +551,7 @@ Engine::Engine()
         voice[t].rng = 0x1234567u + 7919u * (uint32_t)t;
         level[t].store(0.0f);
     }
-    evs.reserve(256);
+    evs.reserve(4096);   /* (never grows while it plays) */
 }
 
 void Engine::prepare(float sampleRate)
@@ -1071,7 +1071,13 @@ void Engine::process(float *L, float *R, int n, const Transport &tt, float *cons
             rnd = rnd * 1664525u + 1013904223u;
         }
         collect(tt.ppq, end, spb, tt.bpm, n);
-        std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
+        /* by position, equal ones in their order; in place (std::stable_sort asks for memory on the audio thread) */
+        for (size_t i = 1; i < evs.size(); ++i) {
+            const Ev x = evs[i];
+            size_t j = i;
+            for (; j > 0 && evs[j - 1].pos > x.pos; --j) evs[j] = evs[j - 1];
+            evs[j] = x;
+        }
         long k = (long)std::floor(end * 4.0);
         stepNow.store(k < 0 ? 0 : (int)(k % NSTEP));
         varNow.store(varOfBar(k < 0 ? 0 : k / NSTEP));

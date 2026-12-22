@@ -138,9 +138,7 @@ void ToorProcessor::StepSync::timerCallback()
     for (int s = 0; s < NSTEP; ++s) {
         int w = proc.stepWant[s].exchange(-1);
         if (w >= 0 && (p.v[var].s[t][s].on != 0) != (w == 1)) {
-            Step st{};
-            st.on = (uint8_t)(w == 1 ? 1 : 0);
-            p.v[var].s[t][s] = st;
+            p.v[var].s[t][s].on = (uint8_t)(w == 1 ? 1 : 0);   /* (its chance, hits and timing stay) */
             changed = true;
         }
     }
@@ -448,11 +446,12 @@ bool ToorProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
     return layouts.inputBuses.isEmpty();
 }
 
-void ToorProcessor::prepareToPlay(double sampleRate, int)
+void ToorProcessor::prepareToPlay(double sampleRate, int maxBlock)
 {
     const juce::SpinLock::ScopedLockType l(lock);
     Pattern keep = engine->pat;
     engine->prepare((float)sampleRate);
+    outScratch.assign((size_t)(2 * NTR * juce::jmax(64, maxBlock)), 0.0f);   /* (never asked for on the audio thread) */
     engine->pat = keep;
     patVersionEngine = 0;
     morphVersionEngine = 0;
@@ -498,10 +497,10 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
     bool hostTells = false;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
-            if (auto b = pos->getBpm())
-                if (wrapperType != wrapperType_Standalone)
-                    bpm = *b;
             hostPlay = pos->getIsPlaying();
+            if (auto b = pos->getBpm())   /* playing with the host: always its tempo; stopped: ours once it was tapped or turned */
+                if (wrapperType != wrapperType_Standalone && (hostPlay || !ownTempo.load()))
+                    bpm = *b;
             if (auto q = pos->getPpqPosition())
                 hostPpq = *q, hostTells = true;
         }
@@ -721,6 +720,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
     xml->setAttribute("track", selTrack.load());
     xml->setAttribute("studio", studio.load());
+    xml->setAttribute("ownTempo", ownTempo.load());
     for (int t = 0; t < NTR; ++t)
         if (samplePath[t].isNotEmpty())
             xml->setAttribute(juce::String("sample_") + TR_ID[t], samplePath[t]);
@@ -764,11 +764,12 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     }
     selTrack = juce::jlimit(0, NTR - 1, xml->getIntAttribute("track", 0));
     studio = xml->getBoolAttribute("studio", false);
+    ownTempo = xml->getBoolAttribute("ownTempo", false);
     juce::String morph = xml->getStringAttribute("morph");
     int pr = xml->getIntAttribute("preset", 0);
     dawMode = xml->getStringAttribute("mode", "DAWLESS") == "DAW";
     xml->removeAttribute("mode");
-    for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "morph", "preset"})
+    for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "ownTempo", "morph", "preset"})
         xml->removeAttribute(a);
     for (int t = 0; t < NTR; ++t) {
         juce::String key = juce::String("sample_") + TR_ID[t], path = xml->getStringAttribute(key);
