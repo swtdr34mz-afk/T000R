@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: with a DAW's clock every step now plays exactly once - at some buffer sizes and tempos steps came twice or not at all, also when the DAW loops. <!-- no-announce -->
+- Fix: FILL and its goal also come while the DAW loops a single bar. <!-- no-announce -->
 
 ## 1.5
 - SEQ: the step you set shows in the STEP panel at the bottom right (drag a field up/down); right click still holds it. <!-- no-announce -->

@@ -8,9 +8,35 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include "clocktest.h"
+
+/* the sequencer on a DAW's clock and on its own: every step once, a pattern change on its beat */
+static int clockTest()
+{
+    return clocktest::run([](int blk, bool chain) {
+        auto *p = new ToorProcessor();
+        juce::ignoreUnused(chain);
+        p->setPlayConfigDetails(0, p->getTotalNumOutputChannels(), 48000.0, blk);
+        p->prepareToPlay(48000.0, blk);
+        tr::Pattern a;
+        for (int s = 0; s < 16; s += chain ? 4 : 1) a.v[0].s[0][s].on = a.v[1].s[1][s].on = 1;
+        a.chain = chain ? 3 : 1;
+        if (auto *sw = p->apvts.getParameter("swing")) sw->setValueNotifyingHost(0.0f);
+        p->setPattern(a);
+        clocktest::Rig r;
+        r.p.reset(p);
+        r.fired = [p](int i) { return p->firedNum(i); };
+        r.play = [p] { p->setInternalPlay(true); };
+        r.tempo = [p] { return (double)p->bpmNow.load(); };
+        return r;
+    }, true, false);
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (std::getenv("SEQTEST") != nullptr)
+        return clockTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     int preset = argc > 3 ? std::atoi(argv[3]) : 0;
