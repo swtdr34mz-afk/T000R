@@ -4,6 +4,7 @@
  * explodes), the sequencer (a step plays once at any buffer size, LAST, HAT TRICK, mute, the fill and its goal), the
  * pattern's text form, every factory preset (it plays, stays in bounds, is silent while stopped). */
 #include "Engine.h"
+#include "../src/HostClock.h"
 #include <memory>
 #include <string>
 #include <algorithm>
@@ -365,6 +366,44 @@ int main()
         std::printf("clicks: worst %s %.1f x the sound's usual hiss\n", worstWhat.c_str(), worst);
         CHECK(worst < 400.0f, "a click: %s, %.1f x the sound's usual hiss", worstWhat.c_str(), worst);
     }
+    /* THE CLOCK (src/HostClock.h) with the engine: a DAW's position as it is really told - rounded to ticks, jittering -
+     * and a one-bar loop going round inside a block: every step once, FILL still comes */
+    for (int host = 0; host < 3; ++host)
+        for (int blk : {64, 441, 1024})
+            for (double bpm : {120.0, 133.7})
+                for (int mode = 0; mode < 2; ++mode) {
+                    auto ep = std::make_unique<Engine>();
+                    Engine &e = *ep;
+                    e.prepare(48000.0f);
+                    for (int s = 0; s < 16; ++s)
+                        e.pat.v[0].s[0][s].on = 1;
+                    bool asked = false;
+                    HostClock clk;
+                    std::vector<float> l((size_t)blk), r((size_t)blk);
+                    double at = 0.0, all = 0.0;
+                    uint32_t rnd = 1;
+                    const double len = bpm / 60.0 * blk / 48000.0;
+                    while (all < 63.6) {
+                        rnd = rnd * 1664525u + 1013904223u;
+                        const double told = host == 0 ? std::round(at * 960.0) / 960.0 : host == 1 ? std::max(0.0, at + ((rnd >> 8) / 16777216.0 - 0.5) * 0.002) : at;
+                        clk.block(true, told, len, blk / 2400.0);
+                        if (clk.jumped)
+                            e.rebase(clk.lap);
+                        Transport t;
+                        t.playing = true, t.bpm = bpm, t.ppq = clk.from, t.end = clk.to;
+                        if (mode && !asked && all > 6.0)
+                            asked = e.fillOnce = true;
+                        e.process(l.data(), r.data(), blk, t);
+                        at += len, all += len;
+                        if (host == 2 && at >= 4.0 - 1e-9)
+                            at = std::max(0.0, at - 4.0);
+                    }
+                    const int a = (int)e.fired[0].load(), want = (int)std::ceil(all * 4.0 - 1e-9);
+                    if (mode == 0)
+                        CHECK(a == want, "clock: host %d block %d bpm %.1f: %d hits for %d", host, blk, bpm, a, want);
+                    else
+                        CHECK(!e.fillOnce && e.fired[1].load() == 4 && e.score.load() == 1, "clock: host %d block %d bpm %.1f: the fill: %d snares for 4, %d goals for 1", host, blk, bpm, (int)e.fired[1].load(), e.score.load());
+                }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;
 }

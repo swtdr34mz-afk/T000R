@@ -8,6 +8,7 @@
  * started and stopped with KICK OFF / TIME OUT. Every channel can also have its own output (the extra outputs: on in
  * the host, the channel leaves the mix). */
 #pragma once
+#include "HostClock.h"
 #include <memory>
 #include <limits>
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -97,6 +98,7 @@ public:
     void clearMorph();
 
     void setInternalPlay(bool on) { internalPlay.store(on); }
+    uint32_t firedNum(int i) const { return engine->fired[i].load(); }   /* (the clock's test) */
     bool internalPlaying() const { return internalPlay.load(); }
     bool playing() const { return hostPlaying.load() || internalPlay.load(); }
     std::atomic<bool> hostPlaying{false};
@@ -155,6 +157,7 @@ private:
     tr::Pattern presetPattern;
     std::atomic<bool> internalPlay{false};
     double internalPpq = 0.0;
+    HostClock clock;                             /* (the DAW's, without its rounding) */
     bool engineWasInternal = false;
     double ppqNow = 0.0;
     std::vector<float> outScratch;     /* (the channels' own outputs, before they go to the host) */

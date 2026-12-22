@@ -495,6 +495,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
     double bpm = bpmOf(value(gidx(G_TEMPO)));
     bool hostPlay = false;
     double hostPpq = 0.0;
+    bool hostTells = false;
     if (auto *ph = getPlayHead())
         if (auto pos = ph->getPosition()) {
             if (auto b = pos->getBpm())
@@ -502,7 +503,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
                     bpm = *b;
             hostPlay = pos->getIsPlaying();
             if (auto q = pos->getPpqPosition())
-                hostPpq = *q;
+                hostPpq = *q, hostTells = true;
         }
     if (wrapperType == wrapperType_Standalone)
         hostPlay = false;
@@ -510,16 +511,24 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         hostPlay = false;
         internalPlay.store(false);
     }
+    const double len = juce::jmax(0.0, juce::jlimit(20.0, 400.0, bpm)) / 60.0 / getSampleRate() * n;   /* this block, in beats */
     if (hostPlay) {
         t.playing = true;
-        t.ppq = hostPpq;
+        clock.block(hostTells, hostPpq, len, n / (0.05 * getSampleRate()));
+        if (clock.jumped)
+            e.rebase(clock.lap);
+        t.ppq = clock.from;
+        t.end = clock.to;
         internalPlay.store(false);
     } else if (internalPlay.load()) {
         if (!engineWasInternal)
             internalPpq = 0.0;
         t.playing = true;
         t.ppq = internalPpq;
+        t.end = internalPpq + len;
     }
+    if (!hostPlay)
+        clock.stop();
     engineWasInternal = !hostPlay && internalPlay.load();
     t.bpm = juce::jlimit(20.0, 400.0, bpm);
     hostPlaying.store(hostPlay);
@@ -549,7 +558,8 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
             }
         }
     }
-    const double spb = t.bpm / 60.0 / getSampleRate();
+    const double spb = n > 0 && t.playing ? (t.end - t.ppq) / n : 0.0;
+    auto beatAt = [&](int i) { return i >= n ? t.end : t.ppq + i * spb; };      /* (every seam has one value) */
     {
         const juce::SpinLock::ScopedTryLockType lk(lock);
         if (lk.isLocked()) {
@@ -593,7 +603,8 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         if (to <= from)
             return;
         Transport s = t;
-        s.ppq = t.ppq + from * spb;
+        s.ppq = beatAt(from);
+        s.end = beatAt(to);
         float *o[2 * NTR];
         for (int i = 0; i < 2 * NTR; ++i)
             o[i] = outs[i] != nullptr ? outs[i] + from : nullptr;
@@ -606,7 +617,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
             seg(at, pos);
             at = pos;
         }
-        ppqNow = t.ppq + at * spb;
+        ppqNow = beatAt(at);
         handleMidi(meta.getMessage(), t.playing);
     }
     seg(at, n);
@@ -614,7 +625,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         if (hostOut[i] != nullptr && hostOut[i] != L && hostOut[i] != R)
             std::memcpy(hostOut[i], outs[i], sizeof(float) * (size_t)n);
     if (t.playing && !hostPlay)
-        internalPpq += n * spb;
+        internalPpq = t.end;
     if (R == nullptr && buffer.getNumChannels() < 2) {
         /* (a mono host: the mix as it is in L) */
     }

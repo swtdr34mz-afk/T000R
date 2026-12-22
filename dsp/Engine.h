@@ -14,6 +14,7 @@
 #include "Params.h"
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -48,6 +49,7 @@ struct Transport {
     bool playing = false;
     double ppq = 0.0;      /* in beats, at the block's first sample */
     double bpm = 120.0;
+    double end = std::nan("");   /* where the block ends (NaN: from the tempo): the next one starts exactly there */
 };
 
 /* a sample of the user's, loaded for a channel (mono, at its own rate) */
@@ -100,6 +102,9 @@ public:
     /* L, R: the mix. out: per channel its own stereo pair (out[2t], out[2t+1]) - a channel with one gets no mix */
     void process(float *L, float *R, int n, const Transport &t, float *const *out = nullptr);
 
+    /* the DAW went back a loop of so many beats (0: it jumped elsewhere): a fill and its goal go on over the seam */
+    void rebase(double beats);
+
     /* a hit from the step keys or MIDI, now */
     void hit(int track, float vel);
     Pattern pat;
@@ -123,6 +128,7 @@ public:
     std::atomic<uint32_t> goalAt{0};       /* (a counter: it changes on each goal) */
     std::atomic<bool> inFill{false};
     std::atomic<uint32_t> flash{0};        /* a bit per channel: a hit since the panel last looked */
+    std::atomic<uint32_t> fired[NTR] = {};  /* the sequencer's hits on each channel so far (for the clock's test) */
     std::atomic<float> level[NTR];
     std::atomic<float> masterLevel{0.0f};
 

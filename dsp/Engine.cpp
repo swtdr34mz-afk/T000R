@@ -629,6 +629,16 @@ int Engine::varOfBar(long bar) const
 
 /* every hit whose moment falls into [ppq0, ppq1): steps a little before and after are looked at too (an OFFSIDE push
  * early or late, swing, the HAT TRICK's later hits) - each step is counted where it lands, so none plays twice */
+static constexpr double EDGE = 1.0e-9;     /* (beats: rounding at a block's edge) */
+void Engine::rebase(double beats)
+{
+    const double bars = beats / 4.0;
+    const long b = std::lround(bars);
+    if (beats > 0.0 && std::fabs(bars - (double)b) < 1.0e-6)
+        lastBarStarted -= b, fillBar -= b, crashBar -= b;      /* (the same bars, under their new numbers) */
+    else
+        lastBarStarted = -999999, fillBar = crashBar = -1000;
+}
 void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
 {
     if (ppq1 <= ppq0)
@@ -644,12 +654,12 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
         const long bar = kk / NSTEP;
         const int inBar = (int)(kk % NSTEP);
         /* a bar begins: is it a fill, or the goal after one? */
-        /* (a moment belongs to the block whose sample it rounds to: none counted twice at a block's edge) */
+        /* (a moment belongs to the block it lies in; a block starts exactly where the last one ended: none counted twice,
+         * none lost at a block's edge) */
         auto inBlock = [&](double beat, int &pos) {
-            double d = std::floor((beat - ppq0) / spb + 0.5);
-            if (d < 0.0 || d >= (double)n)
+            if (beat + EDGE < ppq0 || beat + EDGE >= ppq1)
                 return false;
-            pos = (int)d;
+            pos = std::max(0, std::min(n - 1, (int)std::floor((beat - ppq0) / spb + 0.5)));
             return true;
         };
         int barPos = 0;
@@ -873,6 +883,7 @@ void Engine::render(float *L, float *R, int n, float *const *out, int base)
             if (ev.track == T_CH)
                 voice[T_OH].choke();
             voice[ev.track].trigger(ev.vel * (1.0f + ev.acc * 0.55f), ev.acc);
+            fired[ev.track].fetch_add(1);
             flash.fetch_or(1u << ev.track);
         }
         float ml = 0.0f, mr = 0.0f, revIn = 0.0f, dlyInL = 0.0f, dlyInR = 0.0f;
@@ -1051,16 +1062,17 @@ void Engine::process(float *L, float *R, int n, const Transport &tt, float *cons
     }
     evs.clear();
     if (tt.playing) {
-        const double spb = tt.bpm / 60.0 / sr;
+        const double end = std::isnan(tt.end) ? tt.ppq + tt.bpm / 60.0 / sr * n : tt.end;
+        const double spb = std::max(1.0e-12, (end - tt.ppq) / std::max(1, n));
         if (!wasPlaying) {
             lastBarStarted = -999999;
             fillBar = crashBar = -1000;
             score.store(0);
             rnd = rnd * 1664525u + 1013904223u;
         }
-        collect(tt.ppq, tt.ppq + spb * n, spb, tt.bpm, n);
+        collect(tt.ppq, end, spb, tt.bpm, n);
         std::stable_sort(evs.begin(), evs.end(), [](const Ev &a, const Ev &b) { return a.pos < b.pos; });
-        long k = (long)std::floor((tt.ppq + spb * n) * 4.0);
+        long k = (long)std::floor(end * 4.0);
         stepNow.store(k < 0 ? 0 : (int)(k % NSTEP));
         varNow.store(varOfBar(k < 0 ? 0 : k / NSTEP));
     } else {
