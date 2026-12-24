@@ -6,6 +6,7 @@
 #include <mutex>
 #include <thread>
 #include <cmath>
+#include "../../common/SwtdPicture.h"
 
 namespace dfui
 {
@@ -279,7 +280,7 @@ juce::Image renderFace(float w, float h, float sc, const std::vector<juce::Point
     if (area.isEmpty())
         area = {0.0f, 0.0f, w, h};
     const int W = juce::jmax(4, (int)std::ceil(area.getWidth() * sc)), Hh = juce::jmax(4, (int)std::ceil(area.getHeight() * sc));
-    juce::Image img(juce::Image::RGB, W, Hh, false);
+    juce::Image img = swtd::picture(juce::Image::RGB, W, Hh, false);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const WearGrid wg(w, h, hot, 55.0f, 45.0f);
     const float lampX = 0.80f * w, lampY = 0.05f * h;
@@ -402,7 +403,7 @@ juce::Image renderFaderCap(float w, float h, uint32_t seed, float sc, juce::Colo
      * line across it, its front face falling away below; worn: the top's edges polished, a nick, grime in the dish */
     const float m = shadowMargin(h);
     const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
-    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, SW, SH, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f, U = sc;
     const float hw = w * 0.5f, hh = h * 0.5f, rad = 1.6f;
@@ -586,7 +587,7 @@ void drawDust(juce::Graphics &g, juce::Rectangle<float> area, int n, uint32_t se
 juce::Image renderGlass(float w, float h, float sc, uint32_t seed)
 {
     const int W = juce::jmax(2, (int)std::ceil(w * sc)), Hh = juce::jmax(2, (int)std::ceil(h * sc));
-    juce::Image img(juce::Image::ARGB, W, Hh, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, W, Hh, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     Rng rnd(seed);
     const float cx = rnd.range(0.55f, 0.75f) * w, cy = rnd.range(0.45f, 0.7f) * h, a = rnd.range(-0.6f, 0.6f);
@@ -615,7 +616,7 @@ juce::Image renderKnob(float d, KnobStyle style, uint32_t seed, float sc, float 
 {
     const float m = shadowMargin(d), full = d + 2.0f * m;
     const int S = juce::jmax(4, (int)std::ceil(full * sc));
-    juce::Image img(juce::Image::ARGB, S, S, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, S, S, true);
     const float c = (float)S * 0.5f, R = d * 0.5f * sc;
     Rng rnd(seed);
     const float ex = rnd.range(-0.012f, 0.012f), ey = rnd.range(-0.012f, 0.012f);
@@ -848,7 +849,7 @@ juce::Image renderRectButton(float w, float h, uint32_t seed, float sc, juce::Co
 {
     const float m = shadowMargin(h) + (litAmount > 0.0f ? h * 0.35f : 0.0f);
     const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
-    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, SW, SH, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f, U = sc;
     const float hw = w * 0.5f, hh = h * 0.5f, rad = h * 0.16f;
@@ -921,7 +922,7 @@ juce::Image renderRoundButton(float d, uint32_t seed, float sc, juce::Colour rin
 {
     const float m = shadowMargin(d) + d * 0.35f;
     const int S = juce::jmax(4, (int)std::ceil((d + 2 * m) * sc));
-    juce::Image img(juce::Image::ARGB, S, S, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, S, S, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float c = (float)S * 0.5f, R = d * 0.5f * sc;
     Rng rnd(seed);
@@ -1123,7 +1124,7 @@ juce::Image renderToggle(float sc, int position, int positions, int variant, juc
 {
     const float WU = 40.0f, HU = 54.0f;                  /* the picture, in units; the switch at its centre */
     const int SW = juce::jmax(4, (int)std::ceil(WU * sc)), SH = juce::jmax(4, (int)std::ceil(HU * sc));
-    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, SW, SH, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     TgScene s;
     s.nutRot = 0.13f + 0.37f * (float)variant;
@@ -1237,7 +1238,7 @@ juce::Image renderKey(float w, float h, uint32_t seed, float sc, bool dark, floa
 {
     const float m = shadowMargin(h);
     const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
-    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, SW, SH, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f;
     const float hw = w * 0.5f, hh = h * 0.5f, rad = 2.2f;
@@ -1310,7 +1311,7 @@ juce::Image renderPad(float w, float h, uint32_t seed, float sc, float glow)
 {
     const float m = 6.0f;
     const int SW = juce::jmax(4, (int)std::ceil((w + 2 * m) * sc)), SH = juce::jmax(4, (int)std::ceil((h + 2 * m) * sc));
-    juce::Image img(juce::Image::ARGB, SW, SH, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, SW, SH, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float cx = (float)SW * 0.5f, cy = (float)SH * 0.5f;
     const float hw = w * 0.5f, hh = h * 0.5f;
@@ -1383,7 +1384,7 @@ juce::Image renderPost(float d, uint32_t seed, float sc, bool nickel)
 {
     const float m = shadowMargin(d), full = d + 2.0f * m;
     const int S = juce::jmax(4, (int)std::ceil(full * sc));
-    juce::Image img(juce::Image::ARGB, S, S, true);
+    juce::Image img = swtd::picture(juce::Image::ARGB, S, S, true);
     juce::Image::BitmapData bd(img, juce::Image::BitmapData::writeOnly);
     const float c = (float)S * 0.5f, R = d * 0.5f * sc;
     Rng rnd(seed);

@@ -7,6 +7,9 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- Fix: a step your DAW switched in the moment the project was saved is saved too. <!-- no-announce -->
+- Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
+- While you drag the window's corner one picture is stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
 
 ## 1.8
 - UNDO and REDO in the top bar, for steps and presets (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->

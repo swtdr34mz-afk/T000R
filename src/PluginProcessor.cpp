@@ -852,6 +852,8 @@ juce::String ToorProcessor::sampleName(int track) const
 
 void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
 {
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        stepSync.timerCallback();   /* (a step the host switched a moment ago is in the pattern before it is saved) */
     auto state = apvts.copyState();
     std::unique_ptr<juce::XmlElement> xml(state.createXml());
     xml->setAttribute("pattern", juce::String(patternToString(pattern())));
