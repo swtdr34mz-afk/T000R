@@ -12,7 +12,7 @@ const juce::Colour YELLOW(0xffd4e2ee), AMBER(0xff84ff40);
 
 juce::Rectangle<float> Bar::box(int b) const
 {
-    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 430}, {552, 90}, {1486, 46}, {1540, 46}, {1146, 106}};
+    static const float X[NB][2] = {{14, 40}, {60, 40}, {110, 340}, {462, 86}, {1486, 46}, {1540, 46}, {1146, 106}, {562, 76}, {644, 76}};
     return {X[b][0], 7.0f, X[b][1], (float)H - 14.0f};
 }
 
@@ -20,7 +20,8 @@ void Bar::timerCallback()
 {
     int n = proc.getCurrentProgram();
     auto t = juce::String(n + 1).paddedLeft('0', 2) + "  " + proc.getProgramName(n) + (proc.presetEdited() ? "  *" : "");
-    if (t != shown) {
+    if (t != shown || seenVersion != proc.history.version) {
+        seenVersion = proc.history.version;
         shown = t;
         repaint();
     }
@@ -60,17 +61,23 @@ void Bar::paint(juce::Graphics &g)
         g.setColour(juce::Colour(0xffeae2d2));
         g.setFont(font(17.0f, true));
         juce::String t = b == B_PREV ? juce::String::fromUTF8("\xe2\x97\x80") : b == B_NEXT ? juce::String::fromUTF8("\xe2\x96\xb6")
-                         : b == B_SAVE ? "SAVE" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+" : (studio ? "PANEL" : "SEQ");
+                         : b == B_SAVE ? "SAVE" : b == B_UNDO ? "UNDO" : b == B_REDO ? "REDO" : b == B_SMALLER ? "A-" : b == B_BIGGER ? "A+" : (studio ? "PANEL" : "SEQ");
+        if ((b == B_UNDO && !proc.history.canUndo()) || (b == B_REDO && !proc.history.canRedo()))
+            g.setColour(juce::Colour(0xff7a746a));
         g.drawFittedText(t, r.toNearestInt(), juce::Justification::centred, 1, 0.8f);
     }
     g.setColour(YELLOW);
     g.setFont(font(15.0f, true));
-    g.drawText("PRESET", juce::Rectangle<float>(660, 0, 80, (float)H), juce::Justification::centredLeft);
     if (auto *ed = getParentComponent(); ed == nullptr || ed->getWidth() >= 1000)   /* (a small window: the cup needs the room) */
         g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
     g.drawFittedText(proc.seqOpen.load() ? juce::String::fromUTF8("right-click a step: hold it  \xc2\xb7  right-click a knob: MIDI learn") : juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 376, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+}
+
+juce::String Bar::tipAt(juce::Point<int> pt) const
+{
+    return box(B_UNDO).contains(pt.toFloat()) ? "BAR UNDO" : box(B_REDO).contains(pt.toFloat()) ? "BAR REDO" : "";
 }
 
 void Bar::presetMenu()
@@ -95,7 +102,7 @@ void Bar::presetMenu()
     m.addSeparator();
     auto *so = proc.separateOuts();
     m.addItem(10002, "Separate outs (routed channels leave the stereo mix)", true, so != nullptr && so->getValue() >= 0.5f);
-    m.addItem(10003, "DAW mode (the sequencer stays quiet, the DAW plays the notes)", true, proc.dawMode.load());
+    m.addItem(10003, "DAW mode (the sequencer stays quiet, the DAW plays the notes)", true, proc.dawMode.load() || proc.beat.load());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
                     [this](int r) {
                         if (r == 10000) {
@@ -109,7 +116,7 @@ void Bar::presetMenu()
                                 p->setValueNotifyingHost(p->getValue() >= 0.5f ? 0.0f : 1.0f);
                         }
                         else if (r == 10003)
-                            proc.dawMode = !proc.dawMode.load();
+                            { proc.dawMode = !(proc.dawMode.load() || proc.beat.load()); proc.beat = false; }
                         else if (r >= 1)
                             proc.setCurrentProgram(r - 1);
                         timerCallback();
@@ -150,6 +157,8 @@ void Bar::mouseDown(const juce::MouseEvent &e)
     case B_NEXT: proc.setCurrentProgram((proc.getCurrentProgram() + 1) % n); break;
     case B_PRESET: presetMenu(); break;
     case B_SAVE: saveDialog(); break;
+    case B_UNDO: proc.history.undo(); break;
+    case B_REDO: proc.history.redo(); break;
     case B_SMALLER: if (onSize) onSize(-0.1f); break;
     case B_BIGGER: if (onSize) onSize(0.1f); break;
     case B_STUDIO: studio = !studio; repaint(); if (onStudio) onStudio(); break;
@@ -162,6 +171,7 @@ void Bar::mouseDown(const juce::MouseEvent &e)
 
 ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), panel(p)
 {
+    setWantsKeyboardFocus(true);
     addAndMakeVisible(bar);
     addAndMakeVisible(holder);
     holder.addAndMakeVisible(panel);
@@ -211,8 +221,8 @@ ToorEditor::ToorEditor(ToorProcessor &p) : AudioProcessorEditor(p), proc(p), pan
     addAndMakeVisible(help);
     help.place(0.8698f, 0.023f, 0.016f);
     tips.setFinder([this](juce::Component &c, juce::Point<int> pt) -> swtd::Found {
-        juce::ignoreUnused(c, pt);
         swtd::Found f;
+        if (&c == &bar) { f.label = bar.tipAt(pt); return f; }
         juce::String l; f.param = trui::Panel::tipParam(c, l); f.label = l;
         return f;
     });

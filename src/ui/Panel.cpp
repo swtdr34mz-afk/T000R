@@ -817,7 +817,7 @@ void Panel::build()
     auto nextX = [&bx](float gap = 0.0f) { float x = bx + gap; bx = x + L::BENCH_DX; return x; };
     modeBtn(nextX(), L::BENCH_Y, "STEP\nREC", [this] { return mode == M_STEP; }, [this] { mode = M_STEP; edit = E_NONE; message("STEP REC", "KEYS: STEPS"); }, BLOOD_LIT);
     modeBtn(nextX(), L::BENCH_Y, "PAD\nPLAY", [this] { return mode == M_PLAY; }, [this] { mode = M_PLAY; edit = E_NONE; message("PAD PLAY", "KEYS: DRUMS"); }, TOXIC);
-    modeBtn(nextX(), L::BENCH_Y, "PAD\nREC", [this] { return proc.instRec.load(); }, [this] { proc.instRec = !proc.instRec.load(); message("PAD REC", proc.instRec.load() ? "ON" : "OFF"); }, BLOOD_LIT);
+    modeBtn(nextX(), L::BENCH_Y, "PAD\nREC", [this] { return proc.instRec.load(); }, [this] { proc.setInstRec(!proc.instRec.load()); message("PAD REC", proc.instRec.load() ? "ON" : "OFF"); }, BLOOD_LIT);
     auto editBtn = [&](float x, const juce::String &txt, Edit e, const char *what) {
         modeBtn(x, L::BENCH_Y, txt, [this, e] { return edit == e; }, [this, e, what] {
             edit = edit == e ? E_NONE : e;

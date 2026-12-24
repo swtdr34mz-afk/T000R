@@ -615,6 +615,8 @@ void Engine::hit(int track, float vel)
 
 int Engine::varOfBar(long bar) const
 {
+    if (led)
+        return ledVar;
     int list[NVAR], n = 0;
     for (int v = 0; v < NVAR; ++v)
         if (pat.chain & (1u << v))
@@ -639,6 +641,55 @@ void Engine::rebase(double beats)
     else
         lastBarStarted = -999999, fillBar = crashBar = -1000;
 }
+int leadLength(const Variation &v)
+{
+    int all = 16;
+    for (int t = 0; t < NTR; ++t)
+        if (all > 0)
+            all = swtd::leadRound(all, std::max(1, (int)v.last[t]));
+    return all;
+}
+
+/* (the dice: one throw per step and channel, the same for all its HAT TRICK hits) */
+bool Engine::dice(long kk, int t, int prob) const
+{
+    if (prob >= 4)
+        return true;
+    uint32_t hsh = (uint32_t)kk * 2654435761u ^ (uint32_t)(t + 1) * 40503u ^ rnd;
+    hsh ^= hsh >> 15;
+    hsh *= 2246822519u;
+    hsh ^= hsh >> 13;
+    return (float)(hsh & 0xffff) / 65536.0f <= 0.25f * (float)prob;
+}
+
+bool Engine::hostHit(int t, int var, double beats)
+{
+    if (t < 0 || t >= NTR || var < 0 || var >= NVAR)
+        return false;
+    const Variation &v = pat.v[var];
+    const int last = std::max(1, (int)v.last[t]);
+    const int at = grid.place(var, std::max(16, leadLength(v)), beats, [&](int k) { return v.s[t][k % last].on != 0; });
+    if (at < 0)
+        return false;
+    ledVar = var;
+    const long kk = swtd::LeadGrid::sixteenth(beats), bar = kk / NSTEP;
+    const int inBar = (int)(kk % NSTEP);
+    /* (a fill's last four steps and the crash after it are this machine's own) */
+    if ((fillBar == bar && inBar >= 12) || (t == T_CC && inBar == 0 && wasPlaying && (crashBar == bar || (fillBar == bar - 1 && lastBarStarted == bar - 1))))
+        return true;
+    if (tpT[t][TP_MUTE] >= 0.5f)
+        return true;
+    const Step &st = v.s[t][at % last];
+    const double swing = (double)gpT[G_SWING] * 0.125;
+    const double nudge = (double)st.nudge / 12.0 * 0.25 + (double)nudgeMs(tpT[t][TP_OFFSIDE]) * bpmNow / 60000.0;
+    const int sub = std::max(1, (int)st.sub);
+    const double start = (double)kk * 0.25;
+    for (int j = 0; j < sub; ++j)
+        due.push(std::max(start, start + ((kk & 1) ? swing : 0.0) + nudge + (double)j * 0.25 / (double)sub), t,
+                 {j == 0 ? 0.82f : 0.62f + 0.1f * (float)j / (float)sub, v.accent[(at % NSTEP)] != 0 ? gpT[G_ACCENT] : 0.0f, st.prob, kk});
+    return true;
+}
+
 void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
 {
     if (ppq1 <= ppq0)
@@ -647,6 +698,11 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
     const double msToBeats = bpm / 60000.0;
     const int fillEvery = FILL_BARS[stepOf(gidx(G_FILL), gpT[G_FILL])];
     const float accLvl = gpT[G_ACCENT];
+    if (led)
+        due.take(ppq1, [&](double at, int t, const Due &h) {
+            if (evs.size() < evs.capacity() && dice(h.kk, t, h.prob))
+                evs.push_back({std::max(0, std::min(n - 1, (int)std::floor((at - ppq0) / spb + 0.5))), t, h.vel, h.acc});
+        });
     long k0 = (long)std::floor(ppq0 * 4.0) - 3, k1 = (long)std::floor(ppq1 * 4.0) + 2;
     if (k0 < 0)
         k0 = 0;
@@ -702,6 +758,8 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
             }
             if (crashBar == bar && inBar == 0 && t == T_CC)
                 st.on = 1, st.prob = 4, st.sub = 1;
+            if (led && !(fill && inBar >= 12) && !(crashBar == bar && inBar == 0 && t == T_CC))
+                continue;                  /* (the host's notes) */
             if (!st.on || tpT[t][TP_MUTE] >= 0.5f)
                 continue;
             const double nudge = (double)st.nudge / 12.0 * 0.25 + (double)nudgeMs(tpT[t][TP_OFFSIDE]) * msToBeats;
@@ -711,15 +769,8 @@ void Engine::collect(double ppq0, double ppq1, double spb, double bpm, int n)
                 int pos = 0;
                 if (!inBlock(at, pos))
                     continue;
-                if (st.prob < 4) {
-                    /* (the dice: one throw per step and channel, the same for all its HAT TRICK hits) */
-                    uint32_t hsh = (uint32_t)kk * 2654435761u ^ (uint32_t)(t + 1) * 40503u ^ rnd;
-                    hsh ^= hsh >> 15;
-                    hsh *= 2246822519u;
-                    hsh ^= hsh >> 13;
-                    if ((float)(hsh & 0xffff) / 65536.0f > 0.25f * (float)st.prob)
-                        break;
-                }
+                if (!dice(kk, t, st.prob))
+                    break;
                 float vel = (j == 0 ? 0.82f : 0.62f + 0.1f * (float)j / (float)sub);
                 evs.push_back({pos, t, vel, accent ? accLvl : 0.0f});
             }
@@ -1061,6 +1112,9 @@ void Engine::process(float *L, float *R, int n, const Transport &tt, float *cons
         dlyTimeS = (float)(DIV_BEATS[di] * 60.0 / std::max(20.0, tt.bpm));
     }
     evs.clear();
+    bpmNow = tt.bpm;
+    if (!tt.playing || !led)
+        due.clear();
     if (tt.playing) {
         const double end = std::isnan(tt.end) ? tt.ppq + tt.bpm / 60.0 / sr * n : tt.end;
         const double spb = std::max(1.0e-12, (end - tt.ppq) / std::max(1, n));

@@ -38,15 +38,17 @@ public:
     std::function<void()> onStudio;              /* PANEL / STUDIO */
     bool studio = false;
     void poll() { timerCallback(); }
+    juce::String tipAt(juce::Point<int> pt) const;
 
 private:
-    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_SMALLER, B_BIGGER, B_STUDIO, NB };
+    enum { B_PREV, B_NEXT, B_PRESET, B_SAVE, B_SMALLER, B_BIGGER, B_STUDIO, B_UNDO, B_REDO, NB };
     juce::Rectangle<float> box(int b) const;
     void timerCallback() override;
     void presetMenu();
     void saveDialog();
     ToorProcessor &proc;
     juce::String shown;
+    int seenVersion = -1;
     std::unique_ptr<juce::AlertWindow> dialog;
     std::unique_ptr<juce::Component> phone;
 };
@@ -59,6 +61,7 @@ public:
     ~ToorEditor() override;
     void paint(juce::Graphics &g) override { g.fillAll(juce::Colour(0xff0b0a12)); }
     void resized() override;
+    bool keyPressed(const juce::KeyPress &k) override { return proc.history.key(k); }
     trui::Panel &getPanel() { return panel; }
     trui::Studio &getStudio() { return studio; }
     trui::Bar &getBar() { return bar; }

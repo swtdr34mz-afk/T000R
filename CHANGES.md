@@ -10,6 +10,10 @@ Discord post follow.
 - Windows: the open window needs less CPU while knobs move, by automation or MIDI. It looks the same as before. <!-- no-announce -->
 - While you drag the window's corner one picture is stretched, and drawn sharp again the moment you stop. <!-- no-announce -->
 
+## 1.8
+- UNDO and REDO in the top bar, for steps and presets (Ctrl/Cmd + Z, with Shift to go forward). <!-- no-announce -->
+- In D4WN, BEAT shows the variations A to H and plays the chain as the song: the machine adds chance, HAT TRICK, OFFSIDE, swing, accents and its fills. <!-- no-announce -->
+
 ## 1.7
 - Fix: C1-C6 always turn the channel you selected - after picking one in SEQ they still turned the old one. <!-- no-announce -->
 - Fix: TAP and TEMPO work while your DAW is stopped (KICK OFF then runs at that tempo); while it plays, the DAW's tempo counts. <!-- no-announce -->

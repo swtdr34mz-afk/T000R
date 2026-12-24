@@ -12,6 +12,7 @@
  * every n bars (or once, when FILL IN is pressed) - the crash that follows it is a goal: the display cheers. */
 #pragma once
 #include "Params.h"
+#include "../common/SwtdLead.h"
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -44,6 +45,8 @@ struct Pattern {
     Variation v[NVAR];
     uint8_t chain = 1;     /* a bit per variation: the ones that play, in turn A..H */
 };
+
+int leadLength(const Variation &v);   /* how long a host shows it: all tracks round, whole bars; 0: more than 64 steps */
 
 struct Transport {
     bool playing = false;
@@ -108,6 +111,11 @@ public:
     /* a hit from the step keys or MIDI, now */
     void hit(int track, float vel);
     Pattern pat;
+    /* A HOST LEADS (D4WN's BEAT, SWTD Link): it says with a note when a step of a variation plays; the chance, the HAT TRICK,
+       OFFSIDE, swing and accent come from here, and so do the fills and the goal after one. beats: the note's place in the
+       song. false: no hit there */
+    bool led = false;
+    bool hostHit(int track, int variation, double beats);
     int curVar = 0;              /* the variation that plays (when only one is chained) and is edited */
     bool fillOnce = false;       /* FILL IN pressed: the next bar is a fill */
     /* morph: the target sound; the MORPH slider blends the knobs' sound into it */
@@ -162,6 +170,12 @@ private:
     long fillBar = -1000;        /* the bar that is a fill */
     long crashBar = -1000;         /* the bar after it: the crash on its first step */
     bool wasPlaying = false;
+    int ledVar = 0;
+    double bpmNow = 120.0;
+    struct Due { float vel, acc; uint8_t prob; long kk; };
+    swtd::LeadGrid grid;
+    swtd::LeadQueue<Due> due;
+    bool dice(long kk, int t, int prob) const;
     void collect(double ppq0, double ppq1, double spb, double bpm, int n);
     int varOfBar(long bar) const;
     /* the effects */
