@@ -7,6 +7,7 @@
 #include "BinaryData.h"
 #include <cmath>
 #include <cstring>
+#include "../../common/SwtdPicture.h"
 
 using namespace tr;
 using dfui::renderKnob;
@@ -1374,7 +1375,7 @@ juce::Image Panel::makeBackground(juce::Rectangle<float> area, float sc)
     dfui::addFingerprints(img, sc, {{1480, 840}, {120, 870}, {520, 875}, {900, 885}, {1430, 420}, {600, 300}, {980, 600},
                                     {120, 600}, {1250, 620}, {420, 70}}, 1010u, area.getTopLeft());
 
-    juce::Image ink(juce::Image::ARGB, img.getWidth(), img.getHeight(), true);
+    juce::Image ink = swtd::picture(juce::Image::ARGB, img.getWidth(), img.getHeight(), true);
     {
         juce::Graphics g(ink);
         g.addTransform(juce::AffineTransform::translation(-area.getX(), -area.getY()).scaled(sc));

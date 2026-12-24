@@ -13,6 +13,7 @@
 #include "SectionZoom.h"
 #include "ui/Panel.h"
 #include "ui/Studio.h"
+#include "../common/SwtdPicture.h"
 
 namespace trui
 {
@@ -77,4 +78,5 @@ private:
     swtd::Tips tips { this, "t000r", kTips };
     swtd::ValueEntry values { this, tips };     /* Cmd/Ctrl-click a control: type its value */
     swtd::HelpButton help { "t000r" };
+    swtd::SoftWindow softWindow{*this};          /* Windows: drawn in software (SwtdPicture.h) */
 };
