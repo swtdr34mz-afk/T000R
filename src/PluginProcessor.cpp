@@ -143,7 +143,7 @@ void ToorProcessor::StepSync::timerCallback()
         }
     }
     if (changed)
-        proc.setPattern(p);
+        proc.putPattern(p);
     quiet = true;
     for (int s = 0; s < NSTEP; ++s) {
         float on = p.v[var].s[t][s].on ? 1.0f : 0.0f;
@@ -185,7 +185,7 @@ void ToorProcessor::selectVariation(int v)
     auto p = pattern();
     if (p.chain != (uint8_t)(1u << v)) {
         p.chain = (uint8_t)(1u << v);
-        setPattern(p);
+        putPattern(p);
     }
 }
 
@@ -271,13 +271,15 @@ void ToorProcessor::applyPreset(const std::vector<float> &v, const Pattern &p)
             break;
         }
     curVar = first;
-    setPattern(p);
+    putPattern(p);
 }
 
 void ToorProcessor::setCurrentProgram(int index)
 {
     if (index < 0 || index >= getNumPrograms())
         return;
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        beforePreset();
     currentPreset = index;
     auto v = valuesOf(index);
     /* (the tempo stays as it is while the host or the clock runs: a preset is a kit, the song's tempo is the song's) */
@@ -382,7 +384,59 @@ Pattern ToorProcessor::pattern() const
     return patUi;
 }
 
+void ToorProcessor::beforePattern(const char *what)
+{
+    history.before(what, what, [this]() -> swtd::History::Restore {
+        return [this, p = std::make_shared<Pattern>(pattern())] { putPattern(*p); };
+    });
+}
+
+void ToorProcessor::beforePreset()
+{
+    history.before("preset", "PRESET", [this]() -> swtd::History::Restore {
+        std::vector<float> v;
+        for (auto *p : params)
+            v.push_back(p != nullptr ? p->getValue() : 0.0f);
+        juce::StringArray smp;
+        for (auto &s : samplePath)
+            smp.add(s);
+        return [this, v, smp, p = std::make_shared<Pattern>(pattern()), was = std::make_shared<Pattern>(presetPattern), base = presetLoaded,
+                k = currentPreset.load(), var = curVar.load()] {
+            currentPreset = k;
+            presetLoaded = base;
+            presetPattern = *was;
+            for (size_t i = 0; i < params.size(); ++i)
+                if (params[i] != nullptr && ((int)i != gidx(G_TEMPO) || !playing()) && params[i]->getValue() != v[i]) {
+                    swtd::gestureBegin(params[i]);
+                    params[i]->setValueNotifyingHost(v[i]);
+                    swtd::gestureEnd(params[i]);
+                }
+            for (int t = 0; t < NTR; ++t)
+                if (samplePath[t] != smp[t]) { if (smp[t].isEmpty()) clearSample(t); else loadSample(t, juce::File(smp[t])); }
+            curVar = var;
+            putPattern(*p);
+        };
+    });
+}
+
+void ToorProcessor::setInstRec(bool on)
+{
+    if (on && !instRec.load()) {
+        history.close();
+        beforePattern("RECORDING");
+        history.close();
+    }
+    instRec = on;
+}
+
 void ToorProcessor::setPattern(const Pattern &p)
+{
+    { const Pattern now = pattern(); if (std::memcmp(&now, &p, sizeof(Pattern)) == 0) return; }
+    beforePattern("STEPS");
+    putPattern(p);
+}
+
+void ToorProcessor::putPattern(const Pattern &p)
 {
     const juce::SpinLock::ScopedLockType l(lock);
     patUi = p;
@@ -458,8 +512,90 @@ void ToorProcessor::prepareToPlay(double sampleRate, int maxBlock)
     internalPpq = 0.0;
 }
 
+/* SWTD Link, for a host that leads: the variations A..H, and the chain as the song */
+void ToorProcessor::writeLink(juce::XmlElement &xml) const
+{
+    const Pattern p = pattern();
+    std::vector<int> chain;
+    for (int v = 0; v < NVAR; ++v)
+        if (p.chain & (1u << v))
+            chain.push_back(v);
+    const int cur = chain.empty() ? curVar.load() : chain[0];
+    bool fits = leadLength(p.v[cur]) > 0;
+    std::vector<swtd::link::Part> parts;
+    if (chain.size() > 1)
+        for (int v : chain) {
+            fits = fits && leadLength(p.v[v]) > 0;
+            swtd::link::Part q;
+            q.name = juce::String::charToString((juce::juce_wchar)('A' + v)); q.pattern = v; q.bars = 1;
+            parts.push_back(q);
+        }
+    if (!fits) { swtd::link::whole(xml, false); return; }          /* (tracks of 13 and 15 steps: not round in four bars, it plays itself) */
+    std::vector<swtd::link::Pattern> ps;
+    auto add = [&](int v) {
+        const Variation &a = p.v[v];
+        swtd::link::Pattern q;
+        q.n = v; q.length = leadLength(a);
+        q.name = juce::String::charToString((juce::juce_wchar)('A' + v));
+        for (int t = 0; t < NTR; ++t) {
+            swtd::link::Row w;
+            w.note = TR_NOTE[t];
+            for (int s = 0; s < q.length; ++s) {
+                w.steps.push_back(a.s[t][s % juce::jmax(1, (int)a.last[t])].on == 0 ? 0 : a.accent[s % NSTEP] ? 127 : 100);
+                w.chance.push_back(100);
+            }
+            q.rows.push_back(w);
+        }
+        ps.push_back(q);
+    };
+    add(cur);
+    for (int v = 0; v < NVAR; ++v)
+        if (v != cur && !p.v[v].empty() && leadLength(p.v[v]) > 0) add(v);
+    swtd::link::whole(xml, true, ps, parts);
+}
+
+/* SWTD Link: a channel of one of the variations as the host has it now, or a variation copied with everything in it. Where the
+   host's grid shows a step several times (a track of 12), the place that changed counts, and the others follow it. The accent
+   belongs to the whole step here: it is set on the panel */
+bool ToorProcessor::hostMessage(const juce::MidiMessage &m)
+{
+    int pn = 0, note = 0, len = 0;
+    juce::uint8 vel[64], prob[64];
+    const int kind = swtd::link::readHost(m, pn, note, len, vel, prob, 64);
+    if (kind == 0 || pn >= NVAR)
+        return true;
+    const juce::SpinLock::ScopedTryLockType l(lock);
+    if (!l.isLocked())
+        return false;
+    if (kind == 3) {
+        if (note < NVAR)
+            patUi.v[note] = patUi.v[pn];
+    } else {
+        Variation &v = patUi.v[pn];
+        const Variation was = v;
+        for (int t = 0; t < NTR; ++t)
+            if (TR_NOTE[t] == note)
+                for (int i = 0; i < len; ++i) {
+                    const int k = i % juce::jmax(1, (int)was.last[t]);
+                    if ((was.s[t][k].on != 0) != (vel[i] > 0)) v.s[t][k].on = vel[i] > 0 ? 1 : 0;
+                }
+    }
+    engine->pat = patUi;
+    patVersionEngine = patVersion.fetch_add(1) + 1;
+    return true;
+}
+
 void ToorProcessor::handleMidi(const juce::MidiMessage &m, bool isPlaying)
 {
+    if (m.isSysEx()) {
+        if (!hostMessage(m))
+            lateRows.addEvent(m, 0);
+        return;
+    }
+    if (engine->led && m.isNoteOn())
+        for (int t = 0; t < NTR; ++t)
+            if (m.getNoteNumber() == TR_NOTE[t] && engine->hostHit(t, m.getChannel() - 1, ppqNow))
+                return;
     if (m.isController() && m.getControllerNumber() == 74) {
         /* (CC 74 moves the analog filter around where its knob stands: it never takes the knob away) */
         ccFilter = ((float)m.getControllerValue() - 64.0f) / 64.0f;
@@ -506,6 +642,7 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
         }
     if (wrapperType == wrapperType_Standalone)
         hostPlay = false;
+    e.led = beat.load() && hostPlay;             /* (linked and the DAW stands: KICK OFF plays the own pattern, to try things) */
     if (dawMode.load()) {                        /* (DAW: the sequencer quiet, the notes play the channels) */
         hostPlay = false;
         internalPlay.store(false);
@@ -596,6 +733,12 @@ void ToorProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuf
             patVersionEngine = patVersion.load();
             e.pat = patUi;
         }
+    }
+    if (!lateRows.isEmpty()) {
+        juce::MidiBuffer again;
+        again.swapWith(lateRows);
+        for (const auto meta : again)
+            handleMidi(meta.getMessage(), t.playing);
     }
     int at = 0;
     auto seg = [&](int from, int to) {
@@ -714,7 +857,7 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
     xml->setAttribute("pattern", juce::String(patternToString(pattern())));
     xml->setAttribute("variation", curVar.load());
     xml->setAttribute("preset", currentPreset.load());
-    xml->setAttribute("mode", dawMode.load() ? "DAW" : "DAWLESS");
+    xml->setAttribute("mode", beat.load() ? "BEAT" : dawMode.load() ? "DAW" : "DAWLESS");
     xml->setAttribute("uiScale", (double)uiScale.load());
     xml->setAttribute("seq", seqOpen.load() ? 1 : 0);
     xml->setAttribute("uiScaleSet", uiScaleSet.load());
@@ -743,9 +886,9 @@ void ToorProcessor::getStateInformation(juce::MemoryBlock &destData)
             v.params = swtd::link::knobs(*this, juce::StringArray::fromTokens(words[i], " ", ""));
             vs.push_back(v);
         }
-        swtd::link::write(*xml, vs, "mode", "DAW");
+        swtd::link::write(*xml, vs, "mode", "BEAT");
         swtd::link::seqView(*xml, "seq", "1");
-        
+        writeLink(*xml);
     }
     copyXmlToBinary(*xml, destData);
 }
@@ -768,6 +911,9 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     juce::String morph = xml->getStringAttribute("morph");
     int pr = xml->getIntAttribute("preset", 0);
     dawMode = xml->getStringAttribute("mode", "DAWLESS") == "DAW";
+    beat = xml->getStringAttribute("mode") == "BEAT";
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        history.clear();
     xml->removeAttribute("mode");
     for (const char *a : {"pattern", "variation", "uiScale", "uiScaleSet", "track", "studio", "ownTempo", "morph", "preset"})
         xml->removeAttribute(a);
@@ -804,7 +950,7 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     for (int s = 0; s < NSTEP; ++s) { restore(stepParam[s]); stepWant[s].store(-1); }
     for (int k = 0; k < NVAR; ++k) restore(varParam[k]);
     varWant.store(-1);
-    setPattern(p);
+    putPattern(p);
     curVar = var;
     stepSync.shownVar = var;
     stepSync.shownTrack = selTrack.load();

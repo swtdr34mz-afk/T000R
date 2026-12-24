@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- UNDO and REDO in the top bar, for steps and presets (Ctrl/Cmd + Z, with Shift to go forward). [minor] <!-- no-announce -->
+- In D4WN, BEAT shows the variations A to H and plays the chain as the song: the machine adds chance, HAT TRICK, OFFSIDE, swing, accents and its fills. <!-- no-announce -->
 
 ## 1.7
 - Fix: C1-C6 always turn the channel you selected - after picking one in SEQ they still turned the old one. <!-- no-announce -->

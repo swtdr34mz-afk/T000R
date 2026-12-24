@@ -15,6 +15,8 @@
 #include <atomic>
 #include "Engine.h"
 #include "SwtdRemote.h"
+#include "SwtdLink.h"
+#include "../common/SwtdUndo.h"
 
 /* the clock the panel's lights and the scoreboard go by: the computer's, or (for the film tool, which draws slower
  * than real time) a clock of its own */
@@ -38,6 +40,12 @@ public:
     std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
 private:
 public:
+    std::atomic<bool> beat{false};             /* D4WN's BEAT leads: it says when, this machine adds the steps' details (SWTD Link) */
+    /* UNDO | REDO: every change of the pattern or the preset (message thread) */
+    swtd::History history;
+    void beforePattern(const char *what);
+    void beforePreset();
+    void setInstRec(bool on);
     std::atomic<bool> dawMode{false};          /* DAWLESS (the sequencer plays) or DAW (it stays quiet: the DAW plays the notes) */
     ToorProcessor();
     ~ToorProcessor() override;
@@ -87,7 +95,8 @@ public:
 
     /* the pattern: the panel's copy; changes reach the engine at the next block */
     tr::Pattern pattern() const;
-    void setPattern(const tr::Pattern &p);
+    void setPattern(const tr::Pattern &p);       /* (by hand: UNDO takes it back) */
+    void putPattern(const tr::Pattern &p);
     std::atomic<int> curVar{0};
     void selectVariation(int v);
     void hit(int track, float vel);              /* a step key in INST PLAY */
@@ -191,6 +200,9 @@ private:
     std::array<PadHit, 64> hits;
 
     void handleMidi(const juce::MidiMessage &m, bool isPlaying);
+    bool hostMessage(const juce::MidiMessage &m);     /* false: the panel holds the pattern, later */
+    void writeLink(juce::XmlElement &xml) const;
+    juce::MidiBuffer lateRows;
     void recordHit(int track);
     void applyPreset(const std::vector<float> &v, const tr::Pattern &p);
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

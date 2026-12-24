@@ -4,6 +4,8 @@
 #include "SwtdHelp.h"
 
 static const swtd::TipText kTips[] = {
+    { "BAR UNDO", u8"One step back: steps and preset. Ctrl/Cmd + Z." },
+    { "BAR REDO", u8"And forward again. Ctrl/Cmd + Shift + Z, or Ctrl + Y." },
     { "ACCENT STEP", u8"The step keys show and switch the accent lane." },
     { "STEP", u8"The step keys show and switch the accent lane." },
     { "ACCENT ACCENT LEVEL", u8"How much louder (and punchier) an accent is." },

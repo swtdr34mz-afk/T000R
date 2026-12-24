@@ -9,6 +9,8 @@
 #include "PluginEditor.h"
 
 #include "clocktest.h"
+#include "../common/tools/link_test.h"
+#include "../common/tools/undo_test.h"
 
 /* the sequencer on a DAW's clock and on its own: every step once, a pattern change on its beat */
 static int clockTest()
@@ -32,11 +34,41 @@ static int clockTest()
     }, true, false);
 }
 
+/* SWTD Link: led by a host = alone (its fills too); UNDO | REDO */
+static int linkTest()
+{
+    auto make = [](int blk) -> std::unique_ptr<juce::AudioProcessor> {
+        auto p = std::make_unique<ToorProcessor>();
+        p->setPlayConfigDetails(0, p->getTotalNumOutputChannels(), 48000.0, blk);
+        p->prepareToPlay(48000.0, blk);
+        tr::Pattern a;
+        auto &v = a.v[0];
+        for (int s = 0; s < 16; s += 4) v.s[tr::T_BD][s].on = 1;
+        v.s[tr::T_BD][10].on = 1; v.s[tr::T_BD][10].sub = 3;
+        v.s[tr::T_SD][4].on = v.s[tr::T_SD][12].on = 1; v.s[tr::T_SD][12].nudge = 2;
+        for (int s = 1; s < 16; s += 2) { v.s[tr::T_CH][s].on = 1; v.s[tr::T_CH][s].prob = (juce::uint8)(s % 4 == 1 ? 2 : 4); }
+        v.last[tr::T_RS] = 12; v.s[tr::T_RS][3].on = 1;
+        v.accent[4] = 1;
+        p->setPattern(a);
+        p->apvts.getParameter("swing")->setValueNotifyingHost(0.5f);
+        p->param(tr::gidx(tr::G_FILL))->setValueNotifyingHost(0.5f);
+        return p;
+    };
+    linktest::Machine m{make, [](juce::AudioProcessor &p, int i) { return (uint32_t)static_cast<ToorProcessor &>(p).firedNum(i); }, tr::NTR, "BEAT"};
+    m.own = 16;
+    int fails = linktest::run(m);
+    auto ap = make(512);
+    auto &p = static_cast<ToorProcessor &>(*ap);
+    std::printf("(fills: %s)\n", p.param(tr::gidx(tr::G_FILL))->getCurrentValueAsText().toRawUTF8());
+    return fails + undotest::run(p.history, p, [&](int s) { auto x = p.pattern(); x.v[2].s[0][s].on ^= 1; p.setPattern(x); },
+                                 [&](int s) { return p.pattern().v[2].s[0][s].on != 0; });
+}
+
 int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     if (std::getenv("SEQTEST") != nullptr)
-        return clockTest();
+        return clockTest() + linkTest();
     juce::String out = argc > 1 ? argv[1] : "shot.png";
     float scale = argc > 2 ? (float)std::atof(argv[2]) : 1.0f;
     int preset = argc > 3 ? std::atoi(argv[3]) : 0;
