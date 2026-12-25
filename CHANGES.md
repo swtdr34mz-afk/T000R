@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.0
 - In D4WN: variations BEAT can't show (tracks of odd lengths) are safe now. BEAT could take one for an empty pattern and write over it. It also knows that there are eight of them, so a clip's steps always show on the panel <!-- no-announce -->
 
 ## 1.9
