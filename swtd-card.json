@@ -1,0 +1,25 @@
+{
+  "swtdCard": 1,
+  "plugin": "T000R!",
+  "shelf": "DRUM",
+  "kind": "drums",
+  "tile": {
+    "code": "T0",
+    "name": "T000R!",
+    "body": "#2a2a2d",
+    "accent": "#ff6a00",
+    "steps": "#ff4d3d"
+  },
+  "pitch": "none",
+  "beat": true,
+  "tip": {
+    "roles": [
+      "drums"
+    ],
+    "genres": [
+      "techno",
+      "hiphop"
+    ],
+    "text": "T000R! for classic drum machine beats - the kind every genre grew up on."
+  }
+}

@@ -552,6 +552,9 @@ void ToorProcessor::writeLink(juce::XmlElement &xml) const
     for (int v = 0; v < NVAR; ++v)
         if (v != cur && !p.v[v].empty() && leadLength(p.v[v]) > 0) add(v);
     swtd::link::whole(xml, true, ps, parts);
+    std::vector<int> taken;                                          /* (no grid can show it, or there is none: 8 variations) */
+    for (int v = 0; v < 16; ++v) if (v >= NVAR || leadLength(p.v[v]) == 0) taken.push_back(v);
+    swtd::link::taken(xml, taken);
 }
 
 /* SWTD Link: a channel of one of the variations as the host has it now, or a variation copied with everything in it. Where the
