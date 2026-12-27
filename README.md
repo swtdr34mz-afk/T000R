@@ -20,7 +20,7 @@ Or with one click in [P0RT4L](https://swtdr34mz-afk.github.io/#p0rt4l).
 System Settings -> Privacy & Security -> Open Anyway.
 **Linux:** the `.vst3` into `~/.vst3/`, the `.lv2` into `~/.lv2/`.
 
-Bugs, wishes, sounds: [Discord](https://discord.gg/38wPnGZb7). Support: [ko-fi.com/swtdr34mz](https://ko-fi.com/swtdr34mz)
+Bugs, wishes, sounds: [Discord](https://discord.gg/QEp8KqBcdG). Support: [ko-fi.com/swtdr34mz](https://ko-fi.com/swtdr34mz)
 
 ## The channels
 
