@@ -73,6 +73,7 @@ struct Voice {
     float y[24] = {};
     float fade = 1.0f;           /* (a choke or a retrigger: a quick fade before the new hit) */
     float last = 0.0f, tail = 0.0f;  /* (what still sounded of the hit before: it fades under the new one) */
+    float tailK = 0.985f, fadeK = 0.9965f;   /* (a sample's step of both fades: 1.4 and 5.9 ms at every rate) */
     uint32_t rng = 0x12345678u;
     /* the analog part: this unit's own parts (each circuit, 808 and 909, its own tolerances), each hit a little
      * different, the slow drift of a warm circuit; the six metal oscillators each a little off and never quite square */
@@ -89,7 +90,7 @@ struct Voice {
     float sampleHit(float kk, float dk, float &ampMax);
     void prepare(float sampleRate, uint32_t seed);
     void trigger(float velocity, float accent);
-    void choke() { if (active) fade = 0.999f; }
+    void choke() { if (active) fade = fade < 0.999f ? fade : 0.999f; }   /* (choked twice: it goes on fading) */
     float process(const float *p);   /* p: the channel's TrackParams, 0..1 */
     float noise();
     float uni() { return noise() * 0.5f + 0.5f; }

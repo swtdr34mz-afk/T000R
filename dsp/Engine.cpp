@@ -92,13 +92,17 @@ void Voice::prepare(float sampleRate, uint32_t seed)
         ph[i] = (double)uni();
     drift = driftTo = 0.0f;
     vcaPole = std::exp(-TWO_PI * 18.0f / sr);   /* (the coupling capacitor: 18 Hz) */
+    tailK = std::pow(0.985f, 48000.0f / sr);    /* (tuned at 48 kHz, the same time at every rate) */
+    fadeK = std::pow(0.9965f, 48000.0f / sr);
     active = false;
 }
 
 void Voice::trigger(float velocity, float accent)
 {
     /* (what still sounds of the last hit fades out under the new one: no click) */
-    tail = active ? last * fade : 0.0f;
+    tail = active ? last : 0.0f;   /* (as it left the voice: its velocity and a choke's fade are in it) */
+    if (active)
+        vcaX = vcaDc = 0.0f;       /* (the VCA's capacitor held the old hit too: it would sound twice) */
     t = 0.0f;
     vel = velocity;
     acc = accent;
@@ -436,19 +440,19 @@ float Voice::process(const float *p)
         vcaDc = yv;
         out = yv + noise() * 0.00012f * std::min(1.0f, ampMax * 30.0f);
     }
-    if (tail != 0.0f) {
+    out *= vel;
+    if (tail != 0.0f) {   /* (after the velocity: the old hit keeps its own) */
         out += tail;
-        tail *= 0.985f;
+        tail *= tailK;
         if (std::fabs(tail) < 1e-5f)
             tail = 0.0f;
     }
     if (fade < 1.0f) {
-        fade *= 0.9965f;
+        fade *= fadeK;
         out *= fade;
         if (fade < 1e-4f)
             active = false;
     }
-    out *= vel;
     last = out;
     t += dt;
     if (t > 0.05f && ampMax < 2e-4f && tail == 0.0f)

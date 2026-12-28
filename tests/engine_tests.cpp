@@ -404,6 +404,46 @@ int main()
                     else
                         CHECK(!e.fillOnce && e.fired[1].load() == 4 && e.score.load() == 1, "clock: host %d block %d bpm %.1f: the fill: %d snares for 4, %d goals for 1", host, blk, bpm, (int)e.fired[1].load(), e.score.load());
                 }
+    /* a new hit while the old one still sounds: the old one goes on from its last sample, whatever the velocities (the
+     * attack's own first sample is not counted); the choke takes the same time at every rate, also choked twice */
+    for (float sr : {44100.0f, 48000.0f, 96000.0f}) {
+        float p[64];
+        for (auto &x : p) x = 0.5f;
+        p[TP_DECAY] = 1.0f, p[TP_MODEL] = p[TP_ENGINE] = p[TP_MUTE] = 0.0f;
+        for (int ch : {(int)T_BD, (int)T_LT, (int)T_HT})
+            for (float v1 : {1.0f, 0.4f})
+                for (float v2 : {1.0f, 0.3f}) {
+                    auto fresh = [&] { Voice v; v.track = ch; v.prepare(sr, 1234u); return v; };
+                    Voice c = fresh();
+                    c.trigger(v2, 0.0f);
+                    const float cold = c.process(p);
+                    float worst = 0.0f, level = 0.0f;
+                    for (int off = 0; off < 60; ++off) {
+                        Voice v = fresh();
+                        v.trigger(v1, 0.0f);
+                        float a = 0.0f;
+                        for (int i = 0; i < (int)(sr * (0.05f + 0.0004f * (float)off)); ++i) a = v.process(p);
+                        v.trigger(v2, 0.0f);
+                        worst = std::max(worst, std::fabs(v.process(p) - a - cold));
+                        level = std::max(level, std::fabs(a));
+                    }
+                    CHECK(level > 0.1f && worst < 0.06f, "%s hit again (%.1f, then %.1f) at %.0f: a jump of %.3f (the old hit at %.3f)", TR_SHORT[ch], v1, v2, sr, worst, level);
+                }
+        for (bool twice : {false, true}) {
+            Voice v;
+            v.track = T_OH, v.prepare(sr, 1234u);
+            v.trigger(1.0f, 0.0f);
+            for (int i = 0; i < (int)(sr * 0.02f); ++i) v.process(p);
+            v.choke();
+            int n = 0;
+            for (; v.active && n < (int)sr; ++n) {
+                if (twice && n == (int)(sr * 0.02f)) v.choke();
+                v.process(p);
+            }
+            const float ms = 1000.0f * (float)n / sr;
+            CHECK(ms > 53.0f && ms < 56.5f, "the choke takes %.1f ms at %.0f (%d)", ms, sr, (int)twice);
+        }
+    }
     std::printf(fails ? "%d FAILED\n" : "all good\n", fails);
     return fails ? 1 : 0;
 }
