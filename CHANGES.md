@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.1
 - Fixed: a small click when a channel is hit again while it still sounds, most on soft hits and rolls. The old hit now fades out from exactly where it was. <!-- no-announce -->
 - The choke of the open hat and the fade between two hits take the same time at every sample rate (at 96 kHz they were twice as fast). At 48 kHz nothing changes. <!-- no-announce -->
 
