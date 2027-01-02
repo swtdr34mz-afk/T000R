@@ -104,7 +104,8 @@ void Bar::presetMenu()
     m.addItem(10002, "Separate outs (routed channels leave the stereo mix)", true, so != nullptr && so->getValue() >= 0.5f);
     m.addItem(10003, "DAW mode (the sequencer stays quiet, the DAW plays the notes)", true, proc.dawMode.load() || proc.beat.load());
     m.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withTargetScreenArea(localAreaToGlobal(box(B_PRESET).toNearestInt())),
-                    [this](int r) {
+                    [this, here = juce::Component::SafePointer<juce::Component>(this)](int r) {
+                        if (r == 0 || here == nullptr) return;   /* (nothing chosen, or the window was closed under the open menu: this is gone) */
                         if (r == 10000) {
                             auto f = ToorProcessor::presetFolder();
                             f.createDirectory();
