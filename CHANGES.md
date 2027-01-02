@@ -7,6 +7,8 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+
+## 2.3
 - Closing the plugin window while a menu is open no longer risks a crash <!-- no-announce -->
 
 ## 2.2
