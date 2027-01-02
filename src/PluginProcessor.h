@@ -17,6 +17,7 @@
 #include "SwtdRemote.h"
 #include "SwtdLink.h"
 #include "../common/SwtdUndo.h"
+#include "../common/SwtdStems.h"
 
 /* the clock the panel's lights and the scoreboard go by: the computer's, or (for the film tool, which draws slower
  * than real time) a clock of its own */
@@ -34,9 +35,12 @@ inline juce::uint32 now()
 }
 } // namespace toorclock
 
-class ToorProcessor : public juce::AudioProcessor
+class ToorProcessor : public juce::AudioProcessor, public swtd::stems::Host
 {
 public:
+    /* STEMS: every track as its own WAV, and the mix (common/SwtdStems.h) */
+    swtd::stems::Job stemJob() override;
+    void stemSetup(juce::AudioProcessor &copy, bool split) override;
     std::shared_ptr<void> uiKeep;   /* (the editor's drawn parts, see createEditor) */
 private:
 public:

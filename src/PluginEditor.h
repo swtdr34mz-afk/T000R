@@ -27,6 +27,10 @@ public:
         phone = proc.remote.makeButton(juce::Colour(0xffeae2d2), juce::Colour(0xff34312c));
         phone->setBounds(1262, 7, 104, H - 14);
         addAndMakeVisible(*phone);
+        /* STEMS: every drum as its own WAV (common/SwtdStems.h) */
+        stems.paintFn = swtd::stems::barLook([](float s) { return font(s, true); }, 17.0f, 0xffeae2d2, 0xffffcf5c, 0xff0c0b0a, {0xff3a3732, 0xff272521}, {0xff4a4640, 0xff34312c});
+        stems.setBounds(1052, 7, 86, H - 14);
+        addAndMakeVisible(stems);
         timerCallback();
         startTimerHz(8);
     }
@@ -47,6 +51,7 @@ private:
     void presetMenu();
     void saveDialog();
     ToorProcessor &proc;
+    swtd::stems::Key stems{proc, proc};
     juce::String shown;
     int seenVersion = -1;
     std::unique_ptr<juce::AlertWindow> dialog;

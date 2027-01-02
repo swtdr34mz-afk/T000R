@@ -72,7 +72,7 @@ void Bar::paint(juce::Graphics &g)
         g.drawText("SIZE", juce::Rectangle<float>(1410, 0, 66, (float)H), juce::Justification::centredRight);
     g.setColour(juce::Colour(0xff8f8676));
     g.setFont(font(13.0f, false));
-    g.drawFittedText(proc.seqOpen.load() ? juce::String::fromUTF8("right-click a step: hold it  \xc2\xb7  right-click a knob: MIDI learn") : juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(760, 0, 376, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+    g.drawFittedText(proc.seqOpen.load() ? juce::String::fromUTF8("right-click a step: hold it  \xc2\xb7  right-click a knob: MIDI learn") : juce::String::fromUTF8("click a section's name: zoom  \xc2\xb7  right-click a knob: MIDI learn"), juce::Rectangle<float>(736, 0, 306, (float)H).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
 }
 
 juce::String Bar::tipAt(juce::Point<int> pt) const
