@@ -7,6 +7,7 @@ raises the version, renames "## Unreleased" to it, builds the downloads into the
 Discord post follow.
 
 ## Unreleased
+- **STEMS**: one click and every drum is a WAV of its own, plus the whole mix, all the same length from the first beat on. They land in Documents/swtdr34mz/T000R/Stems [minor] <!-- no-announce -->
 
 ## 2.1
 - Fixed: a small click when a channel is hit again while it still sounds, most on soft hits and rolls. The old hit now fades out from exactly where it was. <!-- no-announce -->

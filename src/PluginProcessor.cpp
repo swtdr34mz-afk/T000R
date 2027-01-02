@@ -979,4 +979,29 @@ void ToorProcessor::setStateInformation(const void *data, int sizeInBytes)
     stepSync.quiet = false;
 }
 
+/* ---------------------------------------------------------------------------------------- the stems --- */
+swtd::stems::Job ToorProcessor::stemJob()
+{
+    swtd::stems::Job j;
+    j.product = "T000R";
+    j.bpm = bpmNow.load();
+    int n = 0;
+    {
+        const juce::SpinLock::ScopedLockType l(lock);
+        for (int v = 0; v < 8; ++v) n += (patUi.chain >> v) & 1;
+    }
+    j.beats = 4.0 * juce::jmax(1, n);          /* a variation: a bar */
+    j.name = n > 1 ? juce::String("Chain") : "Variation " + juce::String::charToString((juce::juce_wchar)('A' + curVar.load()));
+    return j;
+}
+
+void ToorProcessor::stemSetup(juce::AudioProcessor &copy, bool split)
+{
+    auto &c = static_cast<ToorProcessor &>(copy);
+    c.beat = false;
+    c.dawMode = false;
+    c.curVar = curVar.load();
+    if (auto *sep = c.separateOuts()) sep->setValueNotifyingHost(split ? 1.0f : 0.0f);
+}
+
 juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new ToorProcessor(); }
